@@ -55,17 +55,17 @@ const parseMaxEvents = (budget) => {
 };
 
 function compactIds(ids) {
-  if (!ids.length) return "—";
+  if (!ids.length) return "â";
   const ranges = [];
   let start = ids[0], end = ids[0];
   for (let i = 1; i < ids.length; i++) {
     if (ids[i] === end + 1) end = ids[i];
     else {
-      ranges.push(start === end ? `${start}` : `${start}–${end}`);
+      ranges.push(start === end ? `${start}` : `${start}â${end}`);
       start = end = ids[i];
     }
   }
-  ranges.push(start === end ? `${start}` : `${start}–${end}`);
+  ranges.push(start === end ? `${start}` : `${start}â${end}`);
   return ranges.join(", ");
 }
 
@@ -73,11 +73,11 @@ function missingIds(persisted, max) {
   const ranges = [];
   let next = 1;
   for (const id of persisted) {
-    if (id > next) ranges.push(next === id - 1 ? `${next}` : `${next}–${id - 1}`);
+    if (id > next) ranges.push(next === id - 1 ? `${next}` : `${next}â${id - 1}`);
     next = id + 1;
   }
-  if (next <= max) ranges.push(next === max ? `${next}` : `${next}–${max}`);
-  return ranges.join(", ") || "—";
+  if (next <= max) ranges.push(next === max ? `${next}` : `${next}â${max}`);
+  return ranges.join(", ") || "â";
 }
 
 function JsonNode({ k, v, depth = 0 }) {
@@ -131,38 +131,21 @@ function WirePacketsPanel({ data, error, maxEvents }) {
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
 
-  const entries = Array.isArray(data?.submissions) ? data.submissions : [];
-  const apiBudgetMax = parseMaxEvents(data?.budget ?? { max_events: maxEvents });
-  const unitCount = typeof data?.unit_count === "number" ? data.unit_count : entries.length;
-  const submissionCount = typeof data?.submission_count === "number" ? data.submission_count : apiBudgetMax;
-  const persistedCount = typeof data?.persisted_count === "number"
-    ? data.persisted_count
-    : entries.filter((entry) => Number(entry?.unit) > 0 && entry?.persisted === true).length;
-  const submissionSlots = entries.filter((entry) => Number(entry?.unit) > 0);
-  const persistedIds = submissionSlots
-    .filter((entry) => entry?.persisted === true)
-    .map((entry) => Number(entry?.submission))
-    .filter((id) => Number.isSafeInteger(id) && id > 0)
-    .sort((a, b) => a - b);
-  const missingIdsList = submissionSlots
-    .filter((entry) => entry?.persisted !== true)
-    .map((entry) => Number(entry?.submission))
-    .filter((id) => Number.isSafeInteger(id) && id > 0)
-    .sort((a, b) => a - b);
-  const percent = submissionCount > 0 ? Math.min(100, (persistedCount / submissionCount) * 100) : 0;
-  const bytes = typeof data?.bytes === "number"
-    ? data.bytes
-    : entries.reduce((sum, entry) => sum + (Number(entry?.bytes) || 0), 0);
-  const packetCount = typeof data?.packet_count === "number"
-    ? data.packet_count
-    : entries.reduce((sum, entry) => sum + (Number(entry?.packet_count) || (Array.isArray(entry?.packets) ? entry.packets.length : 0)), 0);
+  const submissions = Array.isArray(data?.packets) ? data.packets : [];
+  const ids = [...new Set(submissions.map((entry) => Number(entry?.submission)).filter((id) => Number.isSafeInteger(id) && id > 0))].sort((a, b) => a - b);
+  const within = ids.filter((id) => id <= maxEvents);
+  const outside = ids.filter((id) => id > maxEvents);
+  const percent = Math.min(100, (within.length / maxEvents) * 100);
+  const bytes = typeof data?.bytes === "number" ? data.bytes : submissions.reduce((sum, entry) => sum + (Number(entry?.bytes) || 0), 0);
+  const packetCount = submissions.reduce((sum, entry) => sum + (Number(entry?.packet_count) || entry?.packets?.length || 0), 0);
 
   return <div className={`mt-3 space-y-3 ${subCard}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Unit submissions · Budget 1–{apiBudgetMax}</span>
+      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Persisted submissions Â· Budget 1â{maxEvents}</span>
       <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
-        <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">{unitCount} units</span>
-        <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">{persistedCount}/{submissionCount} persisted</span>
+        <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">{ids.length} persisted</span>
+        <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">{within.length}/{maxEvents} covered</span>
+        {outside.length > 0 && <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-amber-700 dark:border-zinc-800 dark:text-amber-300">{outside.length} outside</span>}
         <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">{packetCount} pkt</span>
         <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">{bytes.toLocaleString()} B</span>
       </div>
@@ -171,78 +154,52 @@ function WirePacketsPanel({ data, error, maxEvents }) {
     <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Budget coverage</span>
-        <span className="text-[11px] font-medium tabular-nums text-zinc-600 dark:text-zinc-400">{persistedCount}/{submissionCount} ({percent.toFixed(percent % 1 === 0 ? 0 : 1)}%)</span>
+        <span className="text-[11px] font-medium tabular-nums text-zinc-600 dark:text-zinc-400">{within.length}/{maxEvents} ({percent.toFixed(percent % 1 === 0 ? 0 : 1)}%)</span>
       </div>
       <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Persisted submission coverage" className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 ring-1 ring-inset ring-zinc-200/80 dark:bg-zinc-950 dark:ring-zinc-800">
         <div className="h-full rounded-full bg-blue-600 transition-[width] duration-300 dark:bg-blue-500" style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-2 space-y-1 text-xs text-zinc-500">
-        <p>Persisted: <span className="font-mono text-zinc-700 dark:text-zinc-300">{compactIds(persistedIds)}</span></p>
-        <p>Missing: <span className="font-mono text-zinc-700 dark:text-zinc-300">{compactIds(missingIdsList)}</span></p>
+        <p>Persisted: <span className="font-mono text-zinc-700 dark:text-zinc-300">{compactIds(within)}</span></p>
+        <p>Missing: <span className="font-mono text-zinc-700 dark:text-zinc-300">{missingIds(within, maxEvents)}</span></p>
+        {outside.length > 0 && <p className="text-amber-700 dark:text-amber-300">Outside budget: <span className="font-mono">{compactIds(outside)}</span></p>}
       </div>
     </div>
 
-    {!entries.length ? <p className="text-xs text-zinc-500">No unit budget entries returned by API.</p> :
+    {data?.exists === false || !submissions.length ? <p className="text-xs text-zinc-500">No persisted WirePackets submissions found in storage.</p> :
       <div className="space-y-2.5">
-        {entries.map((entry, idx) => {
+        {submissions.map((entry, idx) => {
           const packets = Array.isArray(entry?.packets) ? entry.packets : [];
-          const unitNum = Number(entry?.unit ?? idx);
-          const subNum = Number(entry?.submission ?? unitNum);
-          const isStructuralZero = unitNum === 0;
-          const isPersisted = !isStructuralZero && entry?.persisted === true;
-          return <div key={`unit-${unitNum}-sub-${subNum}-${idx}`} className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+          const id = entry.submission ?? entry.name ?? idx + 1;
+          const numericId = Number(entry.submission);
+          const inBudget = Number.isSafeInteger(numericId) && numericId > 0 && numericId <= maxEvents;
+          return <div key={`sub-${id}-${idx}`} className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    Unit {unitNum} · {isStructuralZero ? "Structural unit (0)" : `Submission #${subNum}`}
-                  </span>
-                  {isStructuralZero ? (
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                      Structural · No file
-                    </span>
-                  ) : isPersisted ? (
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      Persisted
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                      Missing
-                    </span>
-                  )}
-                  {entry?.name && <span className="font-mono text-[11px] text-zinc-500">{entry.name}</span>}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Submission #{id}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${inBudget ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"}`}>{inBudget ? "In budget" : "Outside budget"}</span>
                 </div>
-                {entry?.path && <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">{entry.path}</div>}
+                {entry.path && <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">{entry.path}</div>}
               </div>
-              <div className="flex gap-1.5 text-[11px] tabular-nums text-zinc-500">
-                <span>{Number(entry?.bytes || 0).toLocaleString()} B</span>
-                <span>·</span>
-                <span>{entry?.packet_count ?? packets.length} pkts</span>
-              </div>
+              <div className="flex gap-1.5 text-[11px] tabular-nums text-zinc-500"><span>{Number(entry.bytes || 0).toLocaleString()} B</span><span>Â·</span><span>{entry.packet_count ?? packets.length} pkts</span></div>
             </div>
-            {isStructuralZero ? (
-              <p className="text-xs text-zinc-500">Unit 0 structural anchor; no submission file persisted for this slot.</p>
-            ) : !isPersisted ? (
-              <p className="text-xs text-zinc-500">No persisted file in storage for submission slot #{subNum}.</p>
-            ) : !packets.length ? (
-              <p className="text-xs text-zinc-500">File persisted, but no packets decoded in this submission.</p>
-            ) : (
+            {!packets.length ? <p className="text-xs text-zinc-500">No packets decoded in this submission.</p> :
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[620px] border-collapse text-left text-xs">
                   <thead><tr className="border-b border-zinc-200 text-[11px] text-zinc-500 dark:border-zinc-800">
                     {["#", "Txid", "Vout", "Value (sat)", "Script Pubkey", "Commitment"].map((label) => <th key={label} className="px-2 py-1.5 font-medium first:pl-0 last:pr-0">{label}</th>)}
                   </tr></thead>
-                  <tbody>{packets.map((packet, pIdx) => <tr key={`${unitNum}-${subNum}-${packet.txid}-${packet.vout}-${pIdx}`} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60">
+                  <tbody>{packets.map((packet, pIdx) => <tr key={`${id}-${packet.txid}-${packet.vout}-${pIdx}`} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60">
                     <td className="py-1.5 pr-2 tabular-nums text-zinc-400">{pIdx + 1}</td>
-                    <td className="max-w-[11rem] truncate px-2 py-1.5 font-mono text-[11px]" title={packet.txid}>{packet.txid || "—"}</td>
-                    <td className="px-2 py-1.5 tabular-nums">{packet.vout ?? "—"}</td>
-                    <td className="px-2 py-1.5 tabular-nums">{packet.value_sat != null ? Number(packet.value_sat).toLocaleString() : "—"}</td>
-                    <td className="max-w-[9rem] truncate px-2 py-1.5 font-mono text-[11px]" title={packet.script_pubkey}>{packet.script_pubkey || "—"}</td>
-                    <td className="max-w-[10rem] truncate py-1.5 pl-2 font-mono text-[11px]" title={packet.commitment}>{packet.commitment || "—"}</td>
+                    <td className="max-w-[11rem] truncate px-2 py-1.5 font-mono text-[11px]" title={packet.txid}>{packet.txid || "â"}</td>
+                    <td className="px-2 py-1.5 tabular-nums">{packet.vout ?? "â"}</td>
+                    <td className="px-2 py-1.5 tabular-nums">{packet.value_sat != null ? Number(packet.value_sat).toLocaleString() : "â"}</td>
+                    <td className="max-w-[9rem] truncate px-2 py-1.5 font-mono text-[11px]" title={packet.script_pubkey}>{packet.script_pubkey || "â"}</td>
+                    <td className="max-w-[10rem] truncate py-1.5 pl-2 font-mono text-[11px]" title={packet.commitment}>{packet.commitment || "â"}</td>
                   </tr>)}</tbody>
                 </table>
-              </div>
-            )}
+              </div>}
           </div>;
         })}
       </div>}
@@ -270,7 +227,7 @@ function WirePacketsFilePanel({ data, error }) {
 function EventMetrics({ event }) {
   return <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
     {[["Dimension", event?.dimension], ["Retained Mass", event?.retained_mass], ["Delta", event?.delta]].map(([label, value]) =>
-      <div key={label} className={metricBox}><div className="text-[11px] text-zinc-500">{label}</div><div className="mt-0.5 break-all text-base font-semibold tabular-nums">{value ?? "—"}</div></div>)}
+      <div key={label} className={metricBox}><div className="text-[11px] text-zinc-500">{label}</div><div className="mt-0.5 break-all text-base font-semibold tabular-nums">{value ?? "â"}</div></div>)}
   </div>;
 }
 
@@ -286,7 +243,7 @@ function NetworkCard(props) {
   const [signingData, setSigningData] = useState(null), [signingError, setSigningError] = useState("");
   const [boardData, setBoardData] = useState(null), [boardError, setBoardError] = useState("");
   const [panelBusy, setPanelBusy] = useState("");
-  const commitments = useMemo(() => [...new Set((packetData?.submissions || []).flatMap((s) => (Array.isArray(s?.packets) ? s.packets : [])).map((p) => p?.commitment).filter(Boolean))], [packetData]);
+  const commitments = useMemo(() => [...new Set((packetData?.packets || []).flatMap((s) => s?.packets || []).map((p) => p?.commitment).filter(Boolean))], [packetData]);
   async function runPanel(key, fn, setValue, setError, label) {
     setPanelBusy(key); setValue(null); setError("");
     try { setValue(await fn()); }
@@ -297,34 +254,34 @@ function NetworkCard(props) {
 
   return <article className={card}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0"><h3 className="truncate text-sm font-semibold">{network}</h3><p className="text-xs text-zinc-500">Act {activeClip?.activation?.id} · <span className="font-mono">{activeClip?.substrate?.name}</span></p></div>
+      <div className="min-w-0"><h3 className="truncate text-sm font-semibold">{network}</h3><p className="text-xs text-zinc-500">Act {activeClip?.activation?.id} Â· <span className="font-mono">{activeClip?.substrate?.name}</span></p></div>
       <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${running ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300" : "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-zinc-400"}`}>{running ? "Running" : minerStatus ? "Stopped" : "Unknown"}</span>
     </div>
 
     <div className={`mt-3 ${subCard}`}>
-      <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Event budget</span><span className={`text-[11px] ${budget?.configured ? "text-emerald-700 dark:text-emerald-300" : "text-zinc-500"}`}>{budget?.configured ? `Persisted (1–${maxEvents})` : "Default (1–1)"}</span></div>
+      <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Event budget</span><span className={`text-[11px] ${budget?.configured ? "text-emerald-700 dark:text-emerald-300" : "text-zinc-500"}`}>{budget?.configured ? `Persisted (1â${maxEvents})` : "Default (1â1)"}</span></div>
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         {[["min_events", "Min events", 0], ["max_events", "Max events", 1]].map(([field, label, min]) =>
           <label key={field} className="text-[11px] text-zinc-500">{label}<input type="number" min={min} step="1" inputMode="numeric" value={budget?.[field] ?? (field === "min_events" ? "1" : "1")} onChange={(e) => onBudgetChange(network, field, e.target.value)} className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100" /></label>)}
       </div>
-      <div className="mt-2.5 flex items-center justify-between gap-2"><span className="text-[11px] text-zinc-500">Target: 1–{maxEvents}</span><button type="button" className={btnPrimary} disabled={saving} onClick={() => onSaveBudget(network)}>{saving ? "Saving…" : "Save budget"}</button></div>
+      <div className="mt-2.5 flex items-center justify-between gap-2"><span className="text-[11px] text-zinc-500">Target: 1â{maxEvents}</span><button type="button" className={btnPrimary} disabled={saving} onClick={() => onSaveBudget(network)}>{saving ? "Savingâ¦" : "Save budget"}</button></div>
       {budgetMessage && <p role="status" className={`mt-2 ${budgetMessage.type === "success" ? okText : errText}`}>{budgetMessage.text}</p>}
     </div>
 
     <div className={`mt-3 ${subCard}`}>
       <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">BitMiner</span>{minerStatus?.pid != null && <span className="font-mono text-[11px] text-zinc-500">PID {minerStatus.pid}</span>}</div>
       <div className="mt-2.5 flex flex-wrap gap-2">
-        <button type="button" className={btnSuccess} disabled={minerBusy || running} onClick={onStart}>{minerBusy ? "Working…" : "Start"}</button>
-        <button type="button" className={btnError} disabled={minerBusy || !running} onClick={onStop}>{minerBusy ? "Working…" : "Stop"}</button>
+        <button type="button" className={btnSuccess} disabled={minerBusy || running} onClick={onStart}>{minerBusy ? "Workingâ¦" : "Start"}</button>
+        <button type="button" className={btnError} disabled={minerBusy || !running} onClick={onStop}>{minerBusy ? "Workingâ¦" : "Stop"}</button>
         <button type="button" className={btnNeutral} disabled={minerBusy} onClick={onRefresh}>Refresh</button>
       </div>
       {minerMessage && <p role="status" className={`mt-2 ${/fail|error|unable|invalid/i.test(minerMessage) ? errText : okText}`}>{minerMessage}</p>}
       {minerStatus?.error && !running && <p className={`mt-1.5 whitespace-pre-wrap ${errText}`}>{minerStatus.error}</p>}
-      {minerStatus && <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500"><div>State: {running ? "running" : "stopped"} · Activation: {minerStatus.activation ?? activeClip?.activation?.id}</div><div className="truncate font-mono" title={minerStatus.log_path}>Log: {minerStatus.log_path || "—"}</div></div>}
+      {minerStatus && <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500"><div>State: {running ? "running" : "stopped"} Â· Activation: {minerStatus.activation ?? activeClip?.activation?.id}</div><div className="truncate font-mono" title={minerStatus.log_path}>Log: {minerStatus.log_path || "â"}</div></div>}
     </div>
 
     <div className={`mt-3 ${subCard}`}>
-      <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Observation & payloads</span>{panelBusy && <span className="text-[11px] text-zinc-500">Loading {panelBusy}…</span>}</div>
+      <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">Observation & payloads</span>{panelBusy && <span className="text-[11px] text-zinc-500">Loading {panelBusy}â¦</span>}</div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <button type="button" className={btnNeutral} disabled={!!panelBusy} onClick={() => runPanel("log", onLog, setLogData, setLogError, "log")}>Log</button>
         <button type="button" className={btnNeutral} disabled={!!panelBusy} onClick={() => runPanel("packets", onPackets, setPacketData, setPacketError, "WirePackets")}>WirePackets</button>
@@ -512,25 +469,25 @@ export default function Home() {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">Substrate
             <select value={activeClip?.substrate?.name || ""} disabled={loadingSubstrates} onChange={(e) => selectSubstrate(e.target.value)} className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
-              <option value="">{loadingSubstrates ? "Loading…" : "Select substrate"}</option>
+              <option value="">{loadingSubstrates ? "Loadingâ¦" : "Select substrate"}</option>
               {substrates.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">Activation
             <select value={activeActivation} disabled={loadingEvents || loadingNetworks || !selectedSubstrate || !activations.length} onChange={(e) => selectActivation(e.target.value)} className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
-              <option value="">{loadingEvents ? "Loading…" : !activations.length ? "No activations" : "Select activation"}</option>
+              <option value="">{loadingEvents ? "Loadingâ¦" : !activations.length ? "No activations" : "Select activation"}</option>
               {activations.map((id) => <option key={id} value={id}>Activation {id}</option>)}
             </select>
           </label>
         </div>
-        {(loadingSubstrates || loadingEvents || loadingNetworks) && <p className="mt-2.5 text-xs text-zinc-500">Syncing state from API…</p>}
+        {(loadingSubstrates || loadingEvents || loadingNetworks) && <p className="mt-2.5 text-xs text-zinc-500">Syncing state from APIâ¦</p>}
         {error && <p className={`mt-2.5 ${errText}`}>{error}</p>}
       </section>
 
       {activeClip && <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="text-sm font-semibold">Activation context</h2><p className="text-xs text-zinc-500">Persisted activation parameters and board.</p></div>
-          <button type="button" className={btnNeutral} disabled={activationBoardBusy} onClick={loadActivationBoard}>{activationBoardBusy ? "Loading…" : "Payload board"}</button>
+          <button type="button" className={btnNeutral} disabled={activationBoardBusy} onClick={loadActivationBoard}>{activationBoardBusy ? "Loadingâ¦" : "Payload board"}</button>
         </div>
         <EventMetrics event={activeClip.event} />
         <JsonPanel title="Activation payload board" value={activationBoard} error={activationBoardError} />
