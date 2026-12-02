@@ -46,6 +46,11 @@ const ROUTES = {
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/inputs`,
   ],
+  
+  submissionPsbt: ({ name, activation, network, submission }) => [
+  "GET",
+  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt`,
+  ],
   signing: ({ name, activation, network, commitment }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(commitment)}/signing`,
@@ -753,6 +758,139 @@ function NetworkCard(props) {
 
     setPanelBusy("");
   }
+  
+  async function reqBytes([method, path]) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const message = await res.text();
+
+    let data;
+    try {
+      data = JSON.parse(message);
+    } catch {
+      data = message;
+    }
+
+    throw new Error(
+      data?.error ||
+        data?.message ||
+        (typeof data === "string" ? data : `HTTP ${res.status}`)
+    );
+  }
+
+  const buffer = await res.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  const hex = Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+
+  return {
+    byte_length: bytes.length,
+    hex,
+  };
+}
+
+function SubmissionPsbtPanel({
+  data,
+  inputs,
+  packets,
+  loading,
+  error,
+}) {
+  if (!loading && !error && !data) return null;
+
+  const inputList = Array.isArray(inputs) ? inputs : [];
+  const outputList = Array.isArray(packets) ? packets : [];
+
+  const inputTotal = inputList.reduce(
+    (sum, item) => sum + (Number(item?.value) || 0),
+    0
+  );
+
+  const outputTotal = outputList.reduce(
+    (sum, item) => sum + (Number(item?.value_sat) || 0),
+    0
+  );
+
+  const hasInputs = inputList.length > 0;
+  const hasOutputs = outputList.length > 0;
+
+  const fee =
+    hasInputs && hasOutputs
+      ? inputTotal - outputTotal
+      : null;
+
+  return (
+    <div className={`mt-3 space-y-3 ${subCard}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold">
+          Persisted PSBT
+        </span>
+
+        {data && (
+          <span className="text-[11px] tabular-nums text-zinc-500">
+            {data.byte_length.toLocaleString()} bytes
+          </span>
+        )}
+      </div>
+
+      {loading ? (
+        <p className="text-xs text-zinc-500">
+          Loading PSBT…
+        </p>
+      ) : error ? (
+        <p className={errText}>{error}</p>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              ["Inputs", inputList.length],
+              ["Outputs", outputList.length],
+              ["Input value", `${inputTotal.toLocaleString()} sat`],
+              ["Output value", `${outputTotal.toLocaleString()} sat`],
+            ].map(([label, value]) => (
+              <div key={label} className={metricBox}>
+                <div className="text-[11px] text-zinc-500">
+                  {label}
+                </div>
+                <div className="mt-1 break-all text-sm font-semibold tabular-nums">
+                  {value}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {fee !== null && (
+            <div className={metricBox}>
+              <div className="text-[11px] text-zinc-500">
+                Input minus output value
+              </div>
+              <div className="mt-1 text-sm font-semibold tabular-nums">
+                {fee.toLocaleString()} sat
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div className="mb-1 text-[11px] font-medium text-zinc-500">
+              PSBT serialized bytes · hexadecimal
+            </div>
+
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">
+              {data.hex}
+            </pre>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+  
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
