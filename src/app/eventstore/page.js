@@ -46,10 +46,10 @@ const ROUTES = {
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/inputs`,
   ],
-  
+
   submissionPsbt: ({ name, activation, network, submission }) => [
-  "GET",
-  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt`,
+    "GET",
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt`,
   ],
   signing: ({ name, activation, network, commitment }) => [
     "GET",
@@ -67,12 +67,10 @@ const ROUTES = {
 
 const btn =
   "inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40";
-
 const btnNeutral = `${btn} border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800`;
 const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200`;
 const btnSuccess = `${btn} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300`;
 const btnError = `${btn} border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/60 dark:text-rose-300`;
-
 const card =
   "rounded-xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-800/90 dark:bg-zinc-900/90";
 const subCard =
@@ -90,10 +88,8 @@ async function req([method, path], body, signal) {
     signal,
     cache: "no-store",
   });
-
   const text = await res.text();
   let data = null;
-
   if (text) {
     try {
       data = JSON.parse(text);
@@ -101,7 +97,6 @@ async function req([method, path], body, signal) {
       data = text;
     }
   }
-
   if (!res.ok) {
     throw new Error(
       data?.error ||
@@ -109,8 +104,123 @@ async function req([method, path], body, signal) {
         (typeof data === "string" ? data : `HTTP ${res.status}`)
     );
   }
-
   return data;
+}
+
+async function reqBytes([method, path]) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const message = await res.text();
+    let data;
+    try {
+      data = JSON.parse(message);
+    } catch {
+      data = message;
+    }
+    throw new Error(
+      data?.error ||
+        data?.message ||
+        (typeof data === "string" ? data : `HTTP ${res.status}`)
+    );
+  }
+  const buffer = await res.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const hex = Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return {
+    byte_length: bytes.length,
+    hex,
+  };
+}
+
+function SubmissionPsbtPanel({
+  data,
+  inputs,
+  packets,
+  loading,
+  error,
+}) {
+  if (!loading && !error && !data) return null;
+  const inputList = Array.isArray(inputs) ? inputs : [];
+  const outputList = Array.isArray(packets) ? packets : [];
+  const inputTotal = inputList.reduce(
+    (sum, item) => sum + BigInt(item?.value ?? 0),
+    0n
+  );
+  const outputTotal = outputList.reduce(
+    (sum, item) => sum + BigInt(item?.value_sat ?? 0),
+    0n
+  );
+  const hasInputs = inputList.length > 0;
+  const hasOutputs = outputList.length > 0;
+  const fee =
+    hasInputs && hasOutputs
+      ? inputTotal - outputTotal
+      : null;
+
+  return (
+    <div className={`mt-3 space-y-3 ${subCard}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold">
+          Persisted PSBT
+        </span>
+        {data && (
+          <span className="text-[11px] tabular-nums text-zinc-500">
+            {data.byte_length.toLocaleString()} bytes
+          </span>
+        )}
+      </div>
+      {loading ? (
+        <p className="text-xs text-zinc-500">
+          Loading PSBT…
+        </p>
+      ) : error ? (
+        <p className={errText}>{error}</p>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              ["Inputs", inputList.length],
+              ["Outputs", outputList.length],
+              ["Input value", `${inputTotal.toString()} sat`],
+              ["Output value", `${outputTotal.toString()} sat`],
+            ].map(([label, value]) => (
+              <div key={label} className={metricBox}>
+                <div className="text-[11px] text-zinc-500">
+                  {label}
+                </div>
+                <div className="mt-1 break-all text-sm font-semibold tabular-nums">
+                  {value}
+                </div>
+              </div>
+            ))}
+          </div>
+          {fee !== null && (
+            <div className={metricBox}>
+              <div className="text-[11px] text-zinc-500">
+                Input minus output value
+              </div>
+              <div className="mt-1 text-sm font-semibold tabular-nums">
+                {fee.toString()} sat
+              </div>
+            </div>
+          )}
+          <div>
+            <div className="mb-1 text-[11px] font-medium text-zinc-500">
+              PSBT serialized bytes · hexadecimal
+            </div>
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">
+              {data.hex}
+            </pre>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
 }
 
 const activationId = (event) =>
@@ -123,11 +233,9 @@ const parseMaxEvents = (budget) => {
 
 function compactIds(ids) {
   if (!ids.length) return "—";
-
   const ranges = [];
   let start = ids[0];
   let end = ids[0];
-
   for (let i = 1; i < ids.length; i++) {
     if (ids[i] === end + 1) {
       end = ids[i];
@@ -136,16 +244,13 @@ function compactIds(ids) {
       start = end = ids[i];
     }
   }
-
   ranges.push(start === end ? `${start}` : `${start}–${end}`);
   return ranges.join(", ");
 }
 
 function JsonPanel({ title, value, error }) {
   const [copied, setCopied] = useState(false);
-
   if (value == null && !error) return null;
-
   const formatted =
     typeof value === "string" ? value : JSON.stringify(value, null, 2);
 
@@ -175,7 +280,6 @@ function JsonPanel({ title, value, error }) {
           </button>
         )}
       </div>
-
       {error ? (
         <p className={`whitespace-pre-wrap ${errText}`}>{error}</p>
       ) : (
@@ -201,7 +305,6 @@ function JsonPanel({ title, value, error }) {
 
 function SubmissionInputsPanel({ items, loading, error }) {
   if (!loading && !error && !Array.isArray(items)) return null;
-
   const list = Array.isArray(items) ? items : [];
 
   return (
@@ -230,7 +333,6 @@ function SubmissionInputsPanel({ items, loading, error }) {
           </span>
         </div>
       </div>
-
       {error ? (
         <p className={`whitespace-pre-wrap ${errText}`}>{error}</p>
       ) : loading ? (
@@ -279,7 +381,6 @@ function SubmissionInputsPanel({ items, loading, error }) {
                     : inp?.script_sig != null
                       ? JSON.stringify(inp.script_sig)
                       : "—";
-
                 return (
                   <tr
                     key={`${inputIndex}-${outpoint}-${idx}`}
@@ -330,55 +431,48 @@ function WirePacketsPanel({
   inputsLoadingBySubmission,
   inputsErrorBySubmission,
   onLoadSubmissionInputs,
+  psbtBySubmission,
+  psbtLoadingBySubmission,
+  psbtErrorBySubmission,
+  onLoadSubmissionPsbt,
 }) {
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
-
   const entries = Array.isArray(data?.submissions) ? data.submissions : [];
-
   const budgetMax = parseMaxEvents(
     data?.budget ?? { max_events: maxEvents }
   );
-
   const unitCount =
     typeof data?.unit_count === "number" ? data.unit_count : entries.length;
-
   const submissionCount =
     typeof data?.submission_count === "number"
       ? data.submission_count
       : budgetMax;
-
   const persistedCount =
     typeof data?.persisted_count === "number"
       ? data.persisted_count
       : entries.filter(
           (entry) => Number(entry?.unit) > 0 && entry?.persisted === true
         ).length;
-
   const slots = entries.filter((entry) => Number(entry?.unit) > 0);
-
   const persistedIds = slots
     .filter((entry) => entry?.persisted === true)
     .map((entry) => Number(entry?.submission))
     .filter((id) => Number.isSafeInteger(id) && id > 0)
     .sort((a, b) => a - b);
-
   const missingIds = slots
     .filter((entry) => entry?.persisted !== true)
     .map((entry) => Number(entry?.submission))
     .filter((id) => Number.isSafeInteger(id) && id > 0)
     .sort((a, b) => a - b);
-
   const percent =
     submissionCount > 0
       ? Math.min(100, (persistedCount / submissionCount) * 100)
       : 0;
-
   const bytes =
     typeof data?.bytes === "number"
       ? data.bytes
       : entries.reduce((sum, entry) => sum + (Number(entry?.bytes) || 0), 0);
-
   const packetCount =
     typeof data?.packet_count === "number"
       ? data.packet_count
@@ -396,7 +490,6 @@ function WirePacketsPanel({
         <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
           Submissions · Budget 1–{budgetMax}
         </span>
-
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
           <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">
             {unitCount} units
@@ -420,7 +513,6 @@ function WirePacketsPanel({
           </button>
         </div>
       </div>
-
       <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
@@ -431,7 +523,6 @@ function WirePacketsPanel({
             {percent.toFixed(percent % 1 === 0 ? 0 : 1)}%)
           </span>
         </div>
-
         <div
           role="progressbar"
           aria-valuemin={0}
@@ -445,7 +536,6 @@ function WirePacketsPanel({
             style={{ width: `${percent}%` }}
           />
         </div>
-
         <div className="mt-2 space-y-1 text-xs text-zinc-500">
           <p>
             Persisted:{" "}
@@ -461,7 +551,6 @@ function WirePacketsPanel({
           </p>
         </div>
       </div>
-
       {!entries.length ? (
         <p className="text-xs text-zinc-500">
           No unit budget submissions returned for this response.
@@ -476,7 +565,6 @@ function WirePacketsPanel({
             const persisted = !structural && entry?.persisted === true;
             const hasSubmissionId =
               Number.isSafeInteger(submission) && submission > 0;
-
             const subInputs = hasSubmissionId
               ? inputsBySubmission?.[submission]
               : undefined;
@@ -485,6 +573,15 @@ function WirePacketsPanel({
               : false;
             const subInputsError = hasSubmissionId
               ? inputsErrorBySubmission?.[submission] || ""
+              : "";
+            const subPsbt = hasSubmissionId
+              ? psbtBySubmission?.[submission]
+              : undefined;
+            const subPsbtLoading = hasSubmissionId
+              ? Boolean(psbtLoadingBySubmission?.[submission])
+              : false;
+            const subPsbtError = hasSubmissionId
+              ? psbtErrorBySubmission?.[submission] || ""
               : "";
 
             return (
@@ -499,7 +596,6 @@ function WirePacketsPanel({
                         Unit {unit} ·{" "}
                         {structural ? "Structural unit (0)" : `Submission #${submission}`}
                       </span>
-
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                           structural
@@ -512,14 +608,12 @@ function WirePacketsPanel({
                         {structural ? "Structural · No file" : persisted ? "Persisted" : "Missing"}
                       </span>
                     </div>
-
                     {entry?.path && (
                       <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
                         {entry.path}
                       </div>
                     )}
                   </div>
-
                   <div className="flex gap-1.5 text-[11px] tabular-nums text-zinc-500">
                     <span>{Number(entry?.bytes || 0).toLocaleString()} B</span>
                     <span>·</span>
@@ -528,7 +622,6 @@ function WirePacketsPanel({
                     </span>
                   </div>
                 </div>
-
                 {structural ? (
                   <p className="text-xs text-zinc-500">
                     Unit 0 is structural; no submission file is persisted.
@@ -604,20 +697,39 @@ function WirePacketsPanel({
                     </table>
                   </div>
                 )}
-
                 {persisted && hasSubmissionId && (
-                  <SubmissionInputsPanel
-                    items={subInputs}
-                    loading={subInputsLoading}
-                    error={subInputsError}
-                  />
+                  <div className="mt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className={btnNeutral}
+                        disabled={subPsbtLoading}
+                        onClick={() =>
+                          onLoadSubmissionPsbt(submission, packets)
+                        }
+                      >
+                        {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
+                      </button>
+                    </div>
+                    <SubmissionPsbtPanel
+                      data={subPsbt}
+                      inputs={subPsbt?.inputs}
+                      packets={subPsbt?.packets}
+                      loading={subPsbtLoading}
+                      error={subPsbtError}
+                    />
+                    <SubmissionInputsPanel
+                      items={subInputs}
+                      loading={subInputsLoading}
+                      error={subInputsError}
+                    />
+                  </div>
                 )}
               </div>
             );
           })}
         </div>
       )}
-
       <details className="text-[11px] text-zinc-500">
         <summary className="cursor-pointer select-none hover:text-zinc-700 dark:hover:text-zinc-300">
           Raw aggregate response
@@ -667,11 +779,10 @@ function NetworkCard(props) {
     onLog,
     onPackets,
     onSubmissionInputs,
-    onSubmissionPsbt
+    onSubmissionPsbt,
     onSigning,
     onNetworkBoard,
   } = props;
-
   const [logData, setLogData] = useState(null);
   const [logError, setLogError] = useState("");
   const [packetData, setPacketData] = useState(null);
@@ -679,11 +790,11 @@ function NetworkCard(props) {
   const [inputsBySubmission, setInputsBySubmission] = useState({});
   const [inputsLoadingBySubmission, setInputsLoadingBySubmission] = useState({});
   const [inputsErrorBySubmission, setInputsErrorBySubmission] = useState({});
-  
+
   const [psbtBySubmission, setPsbtBySubmission] = useState({});
   const [psbtLoadingBySubmission, setPsbtLoadingBySubmission] = useState({});
   const [psbtErrorBySubmission, setPsbtErrorBySubmission] = useState({});
-  
+
   const [signingData, setSigningData] = useState(null);
   const [signingError, setSigningError] = useState("");
   const [boardData, setBoardData] = useState(null);
@@ -699,7 +810,8 @@ function NetworkCard(props) {
           )
           .map((packet) => packet?.commitment)
           .filter(Boolean)
-      )],
+      ),
+    ],
     [packetData]
   );
 
@@ -707,7 +819,6 @@ function NetworkCard(props) {
     setPanelBusy(key);
     setValue(null);
     setError("");
-
     try {
       setValue(await fn());
     } catch (e) {
@@ -719,21 +830,17 @@ function NetworkCard(props) {
 
   async function loadSubmissionInputs(submissionIds) {
     if (!Array.isArray(submissionIds) || !submissionIds.length) return;
-
     setPanelBusy("inputs");
-
     setInputsLoadingBySubmission((prev) => {
       const next = { ...prev };
       for (const id of submissionIds) next[id] = true;
       return next;
     });
-
     setInputsErrorBySubmission((prev) => {
       const next = { ...prev };
       for (const id of submissionIds) next[id] = "";
       return next;
     });
-
     await Promise.allSettled(
       submissionIds.map(async (submission) => {
         try {
@@ -761,42 +868,35 @@ function NetworkCard(props) {
         }
       })
     );
-
     setPanelBusy("");
   }
-  
-    async function loadSubmissionPsbt(submission, packets) {
+
+  async function loadSubmissionPsbt(submission, packets) {
     if (!Number.isSafeInteger(submission) || submission <= 0) {
       return;
     }
-
     setPsbtLoadingBySubmission((prev) => ({
       ...prev,
       [submission]: true,
     }));
-
     setPsbtErrorBySubmission((prev) => ({
       ...prev,
       [submission]: "",
     }));
-
     try {
       const [psbt, inputResponse] = await Promise.all([
         onSubmissionPsbt(submission),
         onSubmissionInputs(submission),
       ]);
-
       const inputs = Array.isArray(inputResponse)
         ? inputResponse
         : Array.isArray(inputResponse?.inputs)
           ? inputResponse.inputs
           : [];
-
       setInputsBySubmission((prev) => ({
         ...prev,
         [submission]: inputs,
       }));
-
       setPsbtBySubmission((prev) => ({
         ...prev,
         [submission]: {
@@ -818,139 +918,6 @@ function NetworkCard(props) {
       }));
     }
   }
-  
-  async function reqBytes([method, path]) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    const message = await res.text();
-
-    let data;
-    try {
-      data = JSON.parse(message);
-    } catch {
-      data = message;
-    }
-
-    throw new Error(
-      data?.error ||
-        data?.message ||
-        (typeof data === "string" ? data : `HTTP ${res.status}`)
-    );
-  }
-
-  const buffer = await res.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-
-  const hex = Array.from(bytes)
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-
-  return {
-    byte_length: bytes.length,
-    hex,
-  };
-}
-
-function SubmissionPsbtPanel({
-  data,
-  inputs,
-  packets,
-  loading,
-  error,
-}) {
-  if (!loading && !error && !data) return null;
-
-  const inputList = Array.isArray(inputs) ? inputs : [];
-  const outputList = Array.isArray(packets) ? packets : [];
-
-  const inputTotal = inputList.reduce(
-    (sum, item) => sum + (Number(item?.value) || 0),
-    0
-  );
-
-  const outputTotal = outputList.reduce(
-    (sum, item) => sum + (Number(item?.value_sat) || 0),
-    0
-  );
-
-  const hasInputs = inputList.length > 0;
-  const hasOutputs = outputList.length > 0;
-
-  const fee =
-    hasInputs && hasOutputs
-      ? inputTotal - outputTotal
-      : null;
-
-  return (
-    <div className={`mt-3 space-y-3 ${subCard}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold">
-          Persisted PSBT
-        </span>
-
-        {data && (
-          <span className="text-[11px] tabular-nums text-zinc-500">
-            {data.byte_length.toLocaleString()} bytes
-          </span>
-        )}
-      </div>
-
-      {loading ? (
-        <p className="text-xs text-zinc-500">
-          Loading PSBT…
-        </p>
-      ) : error ? (
-        <p className={errText}>{error}</p>
-      ) : data ? (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              ["Inputs", inputList.length],
-              ["Outputs", outputList.length],
-              ["Input value", `${inputTotal.toLocaleString()} sat`],
-              ["Output value", `${outputTotal.toLocaleString()} sat`],
-            ].map(([label, value]) => (
-              <div key={label} className={metricBox}>
-                <div className="text-[11px] text-zinc-500">
-                  {label}
-                </div>
-                <div className="mt-1 break-all text-sm font-semibold tabular-nums">
-                  {value}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {fee !== null && (
-            <div className={metricBox}>
-              <div className="text-[11px] text-zinc-500">
-                Input minus output value
-              </div>
-              <div className="mt-1 text-sm font-semibold tabular-nums">
-                {fee.toLocaleString()} sat
-              </div>
-            </div>
-          )}
-
-          <div>
-            <div className="mb-1 text-[11px] font-medium text-zinc-500">
-              PSBT serialized bytes · hexadecimal
-            </div>
-
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">
-              {data.hex}
-            </pre>
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-}
-  
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
@@ -965,7 +932,6 @@ function SubmissionPsbtPanel({
             <span className="font-mono">{activeClip?.substrate?.name}</span>
           </p>
         </div>
-
         <span
           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
             running
@@ -976,7 +942,6 @@ function SubmissionPsbtPanel({
           {running ? "Running" : minerStatus ? "Stopped" : "Unknown"}
         </span>
       </div>
-
       <div className={`mt-3 ${subCard}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">Event budget</span>
@@ -990,7 +955,6 @@ function SubmissionPsbtPanel({
             {budget?.configured ? `Persisted (1–${maxEvents})` : "Default (1–1)"}
           </span>
         </div>
-
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           {[
             ["min_events", "Min events", 0],
@@ -1010,7 +974,6 @@ function SubmissionPsbtPanel({
             </label>
           ))}
         </div>
-
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <span className="text-[11px] text-zinc-500">
             Target: 1–{maxEvents}
@@ -1024,7 +987,6 @@ function SubmissionPsbtPanel({
             {saving ? "Saving…" : "Save budget"}
           </button>
         </div>
-
         {budgetMessage && (
           <p
             role="status"
@@ -1036,7 +998,6 @@ function SubmissionPsbtPanel({
           </p>
         )}
       </div>
-
       <div className={`mt-3 ${subCard}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">BitMiner</span>
@@ -1046,7 +1007,6 @@ function SubmissionPsbtPanel({
             </span>
           )}
         </div>
-
         <div className="mt-2.5 flex flex-wrap gap-2">
           <button
             type="button"
@@ -1073,7 +1033,6 @@ function SubmissionPsbtPanel({
             Refresh
           </button>
         </div>
-
         {minerMessage && (
           <p
             role="status"
@@ -1084,13 +1043,11 @@ function SubmissionPsbtPanel({
             {minerMessage}
           </p>
         )}
-
         {minerStatus?.error && !running && (
           <p className={`mt-1.5 whitespace-pre-wrap ${errText}`}>
             {minerStatus.error}
           </p>
         )}
-
         {minerStatus && (
           <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500">
             <div>
@@ -1103,7 +1060,6 @@ function SubmissionPsbtPanel({
           </div>
         )}
       </div>
-
       <div className={`mt-3 ${subCard}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">Observation & payloads</span>
@@ -1113,7 +1069,6 @@ function SubmissionPsbtPanel({
             </span>
           )}
         </div>
-
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -1125,7 +1080,6 @@ function SubmissionPsbtPanel({
           >
             Log
           </button>
-
           <button
             type="button"
             className={btnNeutral}
@@ -1147,7 +1101,6 @@ function SubmissionPsbtPanel({
           >
             WirePackets
           </button>
-
           <button
             type="button"
             className={btnNeutral}
@@ -1164,7 +1117,6 @@ function SubmissionPsbtPanel({
           >
             Payload board
           </button>
-
           {commitments.map((commitment) => (
             <button
               key={commitment}
@@ -1185,7 +1137,6 @@ function SubmissionPsbtPanel({
             </button>
           ))}
         </div>
-
         <JsonPanel title="Observation log" value={logData} error={logError} />
         <WirePacketsPanel
           data={packetData}
@@ -1195,6 +1146,10 @@ function SubmissionPsbtPanel({
           inputsLoadingBySubmission={inputsLoadingBySubmission}
           inputsErrorBySubmission={inputsErrorBySubmission}
           onLoadSubmissionInputs={loadSubmissionInputs}
+          psbtBySubmission={psbtBySubmission}
+          psbtLoadingBySubmission={psbtLoadingBySubmission}
+          psbtErrorBySubmission={psbtErrorBySubmission}
+          onLoadSubmissionPsbt={loadSubmissionPsbt}
         />
         <JsonPanel title="Signing data" value={signingData} error={signingError} />
         <JsonPanel
@@ -1203,7 +1158,6 @@ function SubmissionPsbtPanel({
           error={boardError}
         />
       </div>
-
       <EventMetrics event={activeClip?.event} />
     </article>
   );
@@ -1213,19 +1167,15 @@ export default function Home() {
   const [substrates, setSubstrates] = useState([]);
   const [events, setEvents] = useState([]);
   const [activeClip, setActiveClip] = useState(null);
-
   const [budgets, setBudgets] = useState({});
   const [budgetSaving, setBudgetSaving] = useState({});
   const [budgetMessages, setBudgetMessages] = useState({});
-
   const [minerStatuses, setMinerStatuses] = useState({});
   const [minerBusy, setMinerBusy] = useState({});
   const [minerMessages, setMinerMessages] = useState({});
-
   const [activationBoard, setActivationBoard] = useState(null);
   const [activationBoardError, setActivationBoardError] = useState("");
   const [activationBoardBusy, setActivationBoardBusy] = useState(false);
-
   const [loadingSubstrates, setLoadingSubstrates] = useState(true);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [loadingNetworks, setLoadingNetworks] = useState(false);
@@ -1255,11 +1205,9 @@ export default function Home() {
 
   useEffect(() => {
     const ctrl = new AbortController();
-
     (async () => {
       setLoadingSubstrates(true);
       setError("");
-
       try {
         const data = await req(ROUTES.substrates(), undefined, ctrl.signal);
         setSubstrates(
@@ -1273,13 +1221,11 @@ export default function Home() {
         if (!ctrl.signal.aborted) setLoadingSubstrates(false);
       }
     })();
-
     return () => ctrl.abort();
   }, []);
 
   const refreshStatus = useCallback(async (name, activation, network) => {
     const key = `${name}:${activation}:${network}`;
-
     try {
       const status = await req(ROUTES.miner({ name, activation, network }));
       setMinerStatuses((prev) => ({ ...prev, [key]: status }));
@@ -1302,15 +1248,12 @@ export default function Home() {
       setMinerMessages({});
       setActivationBoard(null);
       setActivationBoardError("");
-
       try {
         const [networkData, budgetData] = await Promise.all([
           req(ROUTES.networks({ name: substrate.name, activation })),
           req(ROUTES.budgets({ name: substrate.name, activation })),
         ]);
-
         const event = networkData?.event;
-
         if (
           !Array.isArray(networkData?.networks) ||
           !event ||
@@ -1320,21 +1263,17 @@ export default function Home() {
         ) {
           throw new Error("Invalid activation network/event response.");
         }
-
         const networks = networkData.networks.filter(
           (network) => typeof network === "string" && network
         );
-
         const entries = Array.isArray(budgetData?.budgets)
           ? budgetData.budgets
           : [];
-
         const mapped = Object.fromEntries(
           networks.map((network) => {
             const found = entries.find(
               (item) => item?.network?.id === network
             );
-
             return [
               network,
               {
@@ -1345,16 +1284,13 @@ export default function Home() {
             ];
           })
         );
-
         setActiveClip({
           substrate: { name: substrate.name },
           activation: { id: activation },
           network: networks,
           event,
         });
-
         setBudgets(mapped);
-
         await Promise.allSettled(
           networks.map((network) =>
             refreshStatus(substrate.name, activation, network)
@@ -1379,24 +1315,19 @@ export default function Home() {
     async (name) => {
       const substrate = substrates.find((item) => item.name === name);
       if (!substrate) return;
-
       setError("");
       setEvents([]);
       setActiveClip(null);
       setLoadingEvents(true);
-
       try {
         const data = await req(ROUTES.events({ name: substrate.name }));
         const list = Array.isArray(data)
           ? data
           : data?.events || data?.activations || [];
-
         setEvents(list);
-
         const latest = [...list]
           .reverse()
           .find((event) => activationId(event) != null);
-
         if (latest) await loadContext(substrate, activationId(latest));
       } catch (e) {
         setError(e.message || "Failed to load activations.");
@@ -1410,13 +1341,10 @@ export default function Home() {
   const selectActivation = useCallback(
     async (id) => {
       if (!selectedSubstrate || !id) return;
-
       const event = events.find(
         (item) => String(activationId(item)) === String(id)
       );
-
       if (!event) return;
-
       setError("");
       await loadContext(selectedSubstrate, activationId(event));
     },
@@ -1428,17 +1356,14 @@ export default function Home() {
       ...prev,
       [network]: { ...prev[network], [field]: value },
     }));
-
     setBudgetMessages((prev) => ({ ...prev, [network]: null }));
   }, []);
 
   const saveBudget = useCallback(
     async (network) => {
       if (!activeClip || !budgets[network]) return;
-
       const minEvents = Number(budgets[network].min_events);
       const maxEvents = Number(budgets[network].max_events);
-
       if (
         budgets[network].min_events === "" ||
         budgets[network].max_events === "" ||
@@ -1457,9 +1382,7 @@ export default function Home() {
         }));
         return;
       }
-
       setBudgetSaving((prev) => ({ ...prev, [network]: true }));
-
       try {
         const result = await req(
           ROUTES.saveBudget({
@@ -1469,7 +1392,6 @@ export default function Home() {
           }),
           { min_events: minEvents, max_events: maxEvents }
         );
-
         setBudgets((prev) => ({
           ...prev,
           [network]: {
@@ -1478,7 +1400,6 @@ export default function Home() {
             configured: true,
           },
         }));
-
         setBudgetMessages((prev) => ({
           ...prev,
           [network]: { type: "success", text: "Budget saved" },
@@ -1498,26 +1419,21 @@ export default function Home() {
   const minerAction = useCallback(
     async (network, action) => {
       if (!activeClip) return;
-
       const name = activeClip.substrate.name;
       const activation = activeClip.activation.id;
       const key = `${name}:${activation}:${network}`;
-
       setMinerBusy((prev) => ({ ...prev, [key]: true }));
-
       try {
         const result = await req(
           action === "start"
             ? ROUTES.minerStart({ name, activation, network })
             : ROUTES.minerStop({ name, activation, network })
         );
-
         setMinerMessages((prev) => ({
           ...prev,
           [key]:
             result?.message || (action === "start" ? "Started" : "Stopped"),
         }));
-
         await refreshStatus(name, activation, network);
       } catch (e) {
         setMinerMessages((prev) => ({
@@ -1534,23 +1450,25 @@ export default function Home() {
   const fetchPanel = useCallback(
     async (network, kind, extra) => {
       if (!activeClip) return null;
-
       const args = {
         name: activeClip.substrate.name,
         activation: activeClip.activation.id,
         network,
       };
-
       if (kind === "log") return req(ROUTES.log(args));
       if (kind === "packets") return req(ROUTES.wirepackets(args));
       if (kind === "inputs") {
         return req(ROUTES.submissionInputs({ ...args, submission: extra }));
       }
+      if (kind === "psbt") {
+        return reqBytes(
+          ROUTES.submissionPsbt({ ...args, submission: extra })
+        );
+      }
       if (kind === "signing") {
         return req(ROUTES.signing({ ...args, commitment: extra }));
       }
       if (kind === "board") return req(ROUTES.networkBoard(args));
-
       return null;
     },
     [activeClip]
@@ -1558,11 +1476,9 @@ export default function Home() {
 
   const loadActivationBoard = useCallback(async () => {
     if (!activeClip) return;
-
     setActivationBoardBusy(true);
     setActivationBoard(null);
     setActivationBoardError("");
-
     try {
       setActivationBoard(
         await req(
@@ -1589,7 +1505,6 @@ export default function Home() {
               Activations, budgets, BitMiner controls, and persisted submissions.
             </p>
           </div>
-
           {activeClip && (
             <div className="rounded-lg border border-zinc-200 bg-white px-3 py-1 text-xs dark:border-zinc-800 dark:bg-zinc-900">
               <span className="font-mono">{activeClip.substrate.name}</span>
@@ -1600,7 +1515,6 @@ export default function Home() {
             </div>
           )}
         </header>
-
         <section className={card}>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -1621,7 +1535,6 @@ export default function Home() {
                 ))}
               </select>
             </label>
-
             <label className="flex flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
               Activation
               <select
@@ -1650,16 +1563,13 @@ export default function Home() {
               </select>
             </label>
           </div>
-
           {(loadingSubstrates || loadingEvents || loadingNetworks) && (
             <p className="mt-2.5 text-xs text-zinc-500">
               Syncing state from API…
             </p>
           )}
-
           {error && <p className={`mt-2.5 ${errText}`}>{error}</p>}
         </section>
-
         {activeClip && (
           <section className={card}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1669,7 +1579,6 @@ export default function Home() {
                   Persisted activation parameters and board.
                 </p>
               </div>
-
               <button
                 type="button"
                 className={btnNeutral}
@@ -1679,7 +1588,6 @@ export default function Home() {
                 {activationBoardBusy ? "Loading…" : "Payload board"}
               </button>
             </div>
-
             <EventMetrics event={activeClip.event} />
             <JsonPanel
               title="Activation payload board"
@@ -1688,7 +1596,6 @@ export default function Home() {
             />
           </section>
         )}
-
         {activeClip && !loadingNetworks && (
           <section className="space-y-3">
             <div>
@@ -1697,12 +1604,10 @@ export default function Home() {
                 Budgets, BitMiner controls, and persisted submissions.
               </p>
             </div>
-
             {activeNetworks.length ? (
               <div className="grid gap-4 md:grid-cols-2">
                 {activeNetworks.map((network) => {
                   const key = `${activeClip.substrate.name}:${activeClip.activation.id}:${network}`;
-
                   return (
                     <NetworkCard
                       key={key}
@@ -1734,6 +1639,9 @@ export default function Home() {
                       onPackets={() => fetchPanel(network, "packets")}
                       onSubmissionInputs={(submission) =>
                         fetchPanel(network, "inputs", submission)
+                      }
+                      onSubmissionPsbt={(submission) =>
+                        fetchPanel(network, "psbt", submission)
                       }
                       onSigning={(commitment) =>
                         fetchPanel(network, "signing", commitment)
