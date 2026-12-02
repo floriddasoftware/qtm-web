@@ -667,6 +667,7 @@ function NetworkCard(props) {
     onLog,
     onPackets,
     onSubmissionInputs,
+    onSubmissionPsbt
     onSigning,
     onNetworkBoard,
   } = props;
@@ -678,6 +679,11 @@ function NetworkCard(props) {
   const [inputsBySubmission, setInputsBySubmission] = useState({});
   const [inputsLoadingBySubmission, setInputsLoadingBySubmission] = useState({});
   const [inputsErrorBySubmission, setInputsErrorBySubmission] = useState({});
+  
+  const [psbtBySubmission, setPsbtBySubmission] = useState({});
+  const [psbtLoadingBySubmission, setPsbtLoadingBySubmission] = useState({});
+  const [psbtErrorBySubmission, setPsbtErrorBySubmission] = useState({});
+  
   const [signingData, setSigningData] = useState(null);
   const [signingError, setSigningError] = useState("");
   const [boardData, setBoardData] = useState(null);
@@ -757,6 +763,60 @@ function NetworkCard(props) {
     );
 
     setPanelBusy("");
+  }
+  
+    async function loadSubmissionPsbt(submission, packets) {
+    if (!Number.isSafeInteger(submission) || submission <= 0) {
+      return;
+    }
+
+    setPsbtLoadingBySubmission((prev) => ({
+      ...prev,
+      [submission]: true,
+    }));
+
+    setPsbtErrorBySubmission((prev) => ({
+      ...prev,
+      [submission]: "",
+    }));
+
+    try {
+      const [psbt, inputResponse] = await Promise.all([
+        onSubmissionPsbt(submission),
+        onSubmissionInputs(submission),
+      ]);
+
+      const inputs = Array.isArray(inputResponse)
+        ? inputResponse
+        : Array.isArray(inputResponse?.inputs)
+          ? inputResponse.inputs
+          : [];
+
+      setInputsBySubmission((prev) => ({
+        ...prev,
+        [submission]: inputs,
+      }));
+
+      setPsbtBySubmission((prev) => ({
+        ...prev,
+        [submission]: {
+          ...psbt,
+          inputs,
+          packets: Array.isArray(packets) ? packets : [],
+        },
+      }));
+    } catch (e) {
+      setPsbtErrorBySubmission((prev) => ({
+        ...prev,
+        [submission]:
+          e?.message || `Failed to load PSBT for submission #${submission}.`,
+      }));
+    } finally {
+      setPsbtLoadingBySubmission((prev) => ({
+        ...prev,
+        [submission]: false,
+      }));
+    }
   }
   
   async function reqBytes([method, path]) {
