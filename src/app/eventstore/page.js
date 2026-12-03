@@ -229,6 +229,647 @@ function SubmissionPsbtPanel({
   );
 }
 
+
+function hexToBytes(hex) {
+  if (
+    typeof hex !== "string" ||
+    hex.length % 2 !== 0 ||
+    !/^[0-9a-f]*$/i.test(hex)
+  ) {
+    throw new Error("Invalid transaction hexadecimal data.");
+  }
+
+  return Uint8Array.from(
+    hex.match(/.{2}/g)?.map((byte) => parseInt(byte, 16)) || []
+  );
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function decodeBitcoinTransaction(hex) {
+  const bytes = hexToBytes(hex);
+  let offset = 0;
+
+  function requireBytes(length) {
+    if (
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      offset + length > bytes.length
+    ) {
+      throw new Error("Unexpected end of persisted transaction.");
+    }
+  }
+
+  function readByte() {
+    requireBytes(1);
+    return bytes[offset++];
+  }
+
+  function readBytes(length) {
+    requireBytes(length);
+    const result = bytes.slice(offset, offset + length);
+    offset += length;
+    return result;
+  }
+
+  function readU16LE() {
+    return readByte() | (readByte() << 8);
+  }
+
+  function readU32LE() {
+    return (
+      readByte() |
+      (readByte() << 8) |
+      (readByte() << 16) |
+      (readByte() << 24)
+    ) >>> 0;
+  }
+
+  function readU64LE() {
+    let value = 0n;
+
+    for (let i = 0; i < 8; i++) {
+      value |= BigInt(readByte()) << BigInt(i * 8);
+    }
+
+    return value;
+  }
+
+  function readVarInt() {
+    const first = readByte();
+
+    if (first < 0xfd) return first;
+    if (first === 0xfd) return readU16LE();
+    if (first === 0xfe) return readU32LE();
+
+    const value = readU64LE();
+
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error("Transaction vector is too large to decode.");
+    }
+
+    return Number(value);
+  }
+
+  function readVarBytes() {
+    return readBytes(readVarInt());
+  }
+
+  const version = readU32LE();
+
+  // SegWit serialization: marker 00, followed by a non-zero flag.
+  let segwit = false;
+
+  if (bytes[offset] === 0x00 && bytes[offset + 1] !== 0x00) {
+    offset += 2;
+    segwit = true;
+  }
+
+  const inputCount = readVarInt();
+  const inputs = [];
+
+  for (let index = 0; index < inputCount; index++) {
+    const txid = bytesToHex(readBytes(32).reverse());
+    const vout = readU32LE();
+    const scriptSig = bytesToHex(readVarBytes());
+    const sequence = readU32LE();
+
+    inputs.push({
+      index,
+      txid,
+      vout,
+      script_sig: scriptSig,
+      sequence,
+      witness: [],
+    });
+  }
+
+  const outputCount = readVarInt();
+  const outputs = [];
+
+  for (let index = 0; index < outputCount; index++) {
+    const value_sat = readU64LE();
+    const script_pubkey = bytesToHex(readVarBytes());
+
+    outputs.push({
+      index,
+      value_sat,
+      script_pubkey,
+    });
+  }
+
+  if (segwit) {
+    for (let index = 0; index < inputCount; index++) {
+      const witnessCount = readVarInt();
+      const witness = [];
+
+      for (let item = 0; item < witnessCount; item++) {
+        witness.push(bytesToHex(readVarBytes()));
+      }
+
+      inputs[index].witness = witness;
+    }
+  }
+
+  const locktime = readU32LE();
+
+  if (offset !== bytes.length) {
+    throw new Error("Persisted transaction contains unexpected trailing bytes.");
+  }
+
+  return {
+    version,
+    segwit,
+    inputs,
+    outputs,
+    locktime,
+  };
+}
+
+function ripemd160(input) {
+  const R1 = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8,
+    3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12,
+    1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2,
+    4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13,
+  ];
+
+  const R2 = [
+    5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12,
+    6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2,
+    15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13,
+    8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14,
+    12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11,
+  ];
+
+  const S1 = [
+    11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8,
+    7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12,
+    11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5,
+    11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12,
+    9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6,
+  ];
+
+  const S2 = [
+    8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6,
+    9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11,
+    9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5,
+    15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8,
+    8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11,
+  ];
+
+  const K1 = [0, 0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xa953fd4e];
+  const K2 = [0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9, 0];
+
+  const rol = (value, shift) =>
+    (value << shift) | (value >>> (32 - shift));
+
+  function f(round, x, y, z) {
+    switch (round) {
+      case 0: return x ^ y ^ z;
+      case 1: return (x & y) | (~x & z);
+      case 2: return (x | ~y) ^ z;
+      case 3: return (x & z) | (y & ~z);
+      default: return x ^ (y | ~z);
+    }
+  }
+
+  const bitLength = BigInt(input.length) * 8n;
+  const paddedLength = Math.ceil((input.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLength);
+
+  padded.set(input);
+  padded[input.length] = 0x80;
+
+  for (let i = 0; i < 8; i++) {
+    padded[paddedLength - 8 + i] = Number(
+      (bitLength >> BigInt(i * 8)) & 0xffn
+    );
+  }
+
+  let h0 = 0x67452301;
+  let h1 = 0xefcdab89;
+  let h2 = 0x98badcfe;
+  let h3 = 0x10325476;
+  let h4 = 0xc3d2e1f0;
+
+  for (let offset = 0; offset < padded.length; offset += 64) {
+    const words = new Int32Array(16);
+
+    for (let i = 0; i < 16; i++) {
+      const p = offset + i * 4;
+      words[i] =
+        padded[p] |
+        (padded[p + 1] << 8) |
+        (padded[p + 2] << 16) |
+        (padded[p + 3] << 24);
+    }
+
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    let aa = h0, bb = h1, cc = h2, dd = h3, ee = h4;
+
+    for (let j = 0; j < 80; j++) {
+      const round = Math.floor(j / 16);
+
+      let t =
+        (rol(
+          (a + f(round, b, c, d) + words[R1[j]] + K1[round]) | 0,
+          S1[j]
+        ) +
+          e) |
+        0;
+
+      a = e;
+      e = d;
+      d = rol(c, 10);
+      c = b;
+      b = t;
+
+      t =
+        (rol(
+          (aa + f(4 - round, bb, cc, dd) + words[R2[j]] + K2[round]) | 0,
+          S2[j]
+        ) +
+          ee) |
+        0;
+
+      aa = ee;
+      ee = dd;
+      dd = rol(cc, 10);
+      cc = bb;
+      bb = t;
+    }
+
+    const t = (h1 + c + dd) | 0;
+
+    h1 = (h2 + d + ee) | 0;
+    h2 = (h3 + e + aa) | 0;
+    h3 = (h4 + a + bb) | 0;
+    h4 = (h0 + b + cc) | 0;
+    h0 = t;
+  }
+
+  return [h0, h1, h2, h3, h4]
+    .map((word) =>
+      [
+        word & 0xff,
+        (word >>> 8) & 0xff,
+        (word >>> 16) & 0xff,
+        (word >>> 24) & 0xff,
+      ]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("")
+    )
+    .join("");
+}
+
+async function hash160Hex(publicKeyHex) {
+  const publicKey = hexToBytes(publicKeyHex);
+  const sha256 = await crypto.subtle.digest("SHA-256", publicKey);
+
+  return ripemd160(new Uint8Array(sha256));
+}
+
+function SubmissionTransactionPanel({
+  submission,
+  data,
+  loading,
+  error,
+}) {
+  const [inputChecks, setInputChecks] = useState({});
+
+  const decoded = data?.decoded;
+  const inputs = Array.isArray(decoded?.inputs) ? decoded.inputs : [];
+  const outputs = Array.isArray(decoded?.outputs) ? decoded.outputs : [];
+  const persistedInputs = Array.isArray(data?.inputs) ? data.inputs : [];
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifyInputs() {
+      const checks = {};
+
+      for (let index = 0; index < inputs.length; index++) {
+        const input = inputs[index];
+
+        const persistedInput =
+          persistedInputs.find(
+            (item) => Number(item?.input_index) === index
+          ) || persistedInputs[index];
+
+        const outpointTxid =
+          persistedInput?.previous_output_txid || input.txid;
+        const outpointVout =
+          persistedInput?.previous_output_vout ?? input.vout;
+
+        const outpointKey =
+          `${String(outpointTxid || "").toLowerCase()}:${Number(outpointVout)}`;
+
+        const scriptPubkey = String(
+          persistedInput?.previous_output_script_pubkey ||
+            persistedInput?.script_pubkey ||
+            data?.prevoutScripts?.[outpointKey] ||
+            ""
+        )
+          .replace(/^0x/i, "")
+          .toLowerCase();
+
+        const witness =
+          input.witness?.length > 0
+            ? input.witness
+            : Array.isArray(persistedInput?.witness)
+              ? persistedInput.witness
+              : [];
+
+        const publicKey = [...witness]
+          .reverse()
+          .find(
+            (item) =>
+              /^(02|03)[0-9a-f]{64}$/i.test(item) ||
+              /^04[0-9a-f]{128}$/i.test(item)
+          );
+
+        const p2wpkh = /^0014([0-9a-f]{40})$/i.exec(scriptPubkey);
+        const p2pkh = /^76a914([0-9a-f]{40})88ac$/i.exec(scriptPubkey);
+        const expectedHash = p2wpkh?.[1] || p2pkh?.[1] || null;
+
+        if (!publicKey) {
+          checks[index] = {
+            status: "NO WITNESS PUBLIC KEY",
+            publicKey: null,
+            scriptPubkey,
+          };
+          continue;
+        }
+
+        if (!scriptPubkey) {
+          checks[index] = {
+            status: "NO PREVOUT SCRIPT",
+            publicKey,
+            scriptPubkey: "",
+          };
+          continue;
+        }
+
+        if (!expectedHash) {
+          checks[index] = {
+            status: "UNSUPPORTED SCRIPT",
+            publicKey,
+            scriptPubkey,
+          };
+          continue;
+        }
+
+        try {
+          const actualHash = await hash160Hex(publicKey);
+
+          checks[index] = {
+            status:
+              actualHash.toLowerCase() === expectedHash.toLowerCase()
+                ? "MATCH"
+                : "MISMATCH",
+            publicKey,
+            scriptPubkey,
+            expectedHash,
+            actualHash,
+          };
+        } catch {
+          checks[index] = {
+            status: "HASH CHECK FAILED",
+            publicKey,
+            scriptPubkey,
+          };
+        }
+      }
+
+      if (!cancelled) setInputChecks(checks);
+    }
+
+    setInputChecks({});
+    verifyInputs();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [data, inputs, persistedInputs]);
+
+  if (!loading && !error && !data) return null;
+
+  return (
+    <section className={`mt-3 space-y-3 ${subCard}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">
+          Persisted transaction · Submission #{submission}
+        </span>
+        {data && (
+          <span className="text-[11px] tabular-nums text-zinc-500">
+            {data.byte_length?.toLocaleString()} bytes
+          </span>
+        )}
+      </div>
+
+      {loading ? (
+        <p className="text-xs text-zinc-500">
+          Loading persisted transaction #{submission}…
+        </p>
+      ) : error ? (
+        <p className={errText}>{error}</p>
+      ) : decoded ? (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className={metricBox}>
+              <div className="text-[11px] text-zinc-500">Inputs</div>
+              <div className="mt-1 text-sm font-semibold tabular-nums">
+                {inputs.length}
+              </div>
+            </div>
+            <div className={metricBox}>
+              <div className="text-[11px] text-zinc-500">Outputs</div>
+              <div className="mt-1 text-sm font-semibold tabular-nums">
+                {outputs.length}
+              </div>
+            </div>
+            <div className={metricBox}>
+              <div className="text-[11px] text-zinc-500">SegWit</div>
+              <div className="mt-1 text-sm font-semibold">
+                {decoded.segwit ? "Yes" : "No"}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h4 className="mb-2 text-xs font-semibold">
+              Transaction inputs · witness public-key verification
+            </h4>
+
+            {!inputs.length ? (
+              <p className="text-xs text-zinc-500">No decoded inputs.</p>
+            ) : (
+              <div className="space-y-2">
+                {inputs.map((input, index) => {
+                  const persistedInput =
+                    persistedInputs.find(
+                      (item) => Number(item?.input_index) === index
+                    ) || persistedInputs[index];
+
+                  const check = inputChecks[index];
+                  const txid =
+                    persistedInput?.previous_output_txid || input.txid;
+                  const vout =
+                    persistedInput?.previous_output_vout ?? input.vout;
+
+                  return (
+                    <div
+                      key={`transaction-${submission}-input-${index}`}
+                      className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">
+                          Input #{index}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            check?.status === "MATCH"
+                              ? okText
+                              : check?.status === "MISMATCH"
+                                ? errText
+                                : "text-zinc-500"
+                          }`}
+                        >
+                          {check?.status || "Checking HASH160…"}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 space-y-2 text-[11px]">
+                        <div>
+                          <div className="text-zinc-500">
+                            Previous output
+                          </div>
+                          <div className="break-all font-mono">
+                            {txid}:{vout}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-zinc-500">
+                            Input value
+                          </div>
+                          <div className="font-mono tabular-nums">
+                            {persistedInput?.value != null
+                              ? `${persistedInput.value} sat`
+                              : "Not supplied by input record"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-zinc-500">
+                            Witness public key
+                          </div>
+                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded border border-zinc-200 bg-zinc-50 p-2 font-mono dark:border-zinc-800 dark:bg-zinc-950">
+                            {check?.publicKey || "No public key found in witness"}
+                          </pre>
+                        </div>
+
+                        <div>
+                          <div className="text-zinc-500">
+                            Previous-output scriptPubKey
+                          </div>
+                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded border border-zinc-200 bg-zinc-50 p-2 font-mono dark:border-zinc-800 dark:bg-zinc-950">
+                            {check?.scriptPubkey || "Not available for this outpoint"}
+                          </pre>
+                        </div>
+
+                        {check?.expectedHash && (
+                          <div>
+                            <div className="text-zinc-500">
+                              Expected HASH160 · actual HASH160
+                            </div>
+                            <div className="mt-1 break-all font-mono">
+                              {check.expectedHash}
+                              <span className="mx-1 text-zinc-400">/</span>
+                              {check.actualHash || "Calculating…"}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h4 className="mb-2 text-xs font-semibold">
+              Transaction outputs
+            </h4>
+
+            {!outputs.length ? (
+              <p className="text-xs text-zinc-500">No decoded outputs.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-200 text-[11px] text-zinc-500 dark:border-zinc-800">
+                      <th className="px-2 py-2 font-medium">Output</th>
+                      <th className="px-2 py-2 font-medium">Index</th>
+                      <th className="px-2 py-2 font-medium">Value (sat)</th>
+                      <th className="px-2 py-2 font-medium">Script Pubkey</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {outputs.map((output) => (
+                      <tr
+                        key={`transaction-${submission}-output-${output.index}`}
+                        className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
+                      >
+                        <td className="px-2 py-2">
+                          <span
+                            title="Persisted transaction output"
+                            className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 align-middle"
+                          />
+                          <span className="ml-1.5">🟢</span>
+                        </td>
+                        <td className="px-2 py-2 tabular-nums">
+                          {output.index}
+                        </td>
+                        <td className="px-2 py-2 font-mono tabular-nums">
+                          {output.value_sat.toLocaleString()}
+                        </td>
+                        <td className="max-w-[22rem] px-2 py-2">
+                          <div className="break-all font-mono text-[11px]">
+                            {output.script_pubkey || "—"}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {data.hex && (
+            <details>
+              <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+                Persisted transaction hex
+              </summary>
+              <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">
+                {data.hex}
+              </pre>
+            </details>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 const activationId = (event) =>
   event?.activation ?? event?.id ?? event?.sequence ?? event?.event ?? null;
 
@@ -786,6 +1427,7 @@ function NetworkCard(props) {
     onPackets,
     onSubmissionInputs,
     onSubmissionPsbt,
+    onSubmissionTransaction,
     onSigning,
     onNetworkBoard,
   } = props;
@@ -941,7 +1583,7 @@ function NetworkCard(props) {
   }
   
   
-  async function loadSubmissionTransaction(submission) {
+async function loadSubmissionTransaction(submission) {
   if (!Number.isSafeInteger(submission) || submission <= 0) return;
 
   setTransactionLoadingBySubmission((prev) => ({
@@ -954,12 +1596,54 @@ function NetworkCard(props) {
     [submission]: "",
   }));
 
+  setTransactionBySubmission((prev) => {
+    const next = { ...prev };
+    delete next[submission];
+    return next;
+  });
+
   try {
-    const transaction = await onSubmissionTransaction(submission);
+    const [transaction, inputResponse] = await Promise.all([
+      onSubmissionTransaction(submission),
+      onSubmissionInputs(submission),
+    ]);
+
+    const inputs = Array.isArray(inputResponse)
+      ? inputResponse
+      : Array.isArray(inputResponse?.inputs)
+        ? inputResponse.inputs
+        : [];
+
+    // Decode the raw persisted Bitcoin transaction returned by the API.
+    const decoded = decodeBitcoinTransaction(transaction.hex);
+
+    // Resolve previous-output scripts from persisted WirePackets,
+    // indexed by the input's previous txid:vout.
+    const prevoutScripts = {};
+
+    for (const entry of packetData?.submissions || []) {
+      for (const packet of entry?.packets || []) {
+        if (
+          packet?.txid &&
+          packet?.vout != null &&
+          packet?.script_pubkey
+        ) {
+          const key =
+            `${String(packet.txid).toLowerCase()}:${Number(packet.vout)}`;
+
+          prevoutScripts[key] = packet.script_pubkey;
+        }
+      }
+    }
 
     setTransactionBySubmission((prev) => ({
       ...prev,
-      [submission]: transaction,
+      [submission]: {
+        ...transaction,
+        decoded,
+        inputs,
+        prevoutScripts,
+      },
     }));
   } catch (e) {
     setTransactionErrorBySubmission((prev) => ({
@@ -1195,41 +1879,74 @@ function NetworkCard(props) {
           >
             Payload board
           </button>
-          {commitments.map((commitment) => (
-            <button
-              key={commitment}
-              type="button"
-              className={`${btnNeutral} font-mono`}
-              disabled={!!panelBusy}
-              onClick={() =>
-                runPanel(
-                  "signing",
-                  () => onSigning(commitment),
-                  setSigningData,
-                  setSigningError,
-                  "signing"
-                )
-              }
-            >
-              Sign {commitment.slice(0, 8)}
-            </button>
-          ))}
+         {submissionCommitments.map(
+  ({ submission, commitment, unit }) => (
+    <button
+      key={`${submission}-${commitment}`}
+      type="button"
+      className={`${btnNeutral} font-mono`}
+      disabled={!!panelBusy}
+      onClick={() => {
+        // Open the persisted transaction belonging to this submission.
+        void loadSubmissionTransaction(submission);
+
+        // Preserve the existing signing-data request.
+        runPanel(
+          "signing",
+          () => onSigning(commitment),
+          setSigningData,
+          setSigningError,
+          "signing"
+        );
+      }}
+    >
+      Sign U{unit} · S{submission} · {commitment.slice(0, 8)}
+    </button>
+  )
+   )}
         </div>
         <JsonPanel title="Observation log" value={logData} error={logError} />
-        <WirePacketsPanel
-          data={packetData}
-          error={packetError}
-          maxEvents={maxEvents}
-          inputsBySubmission={inputsBySubmission}
-          inputsLoadingBySubmission={inputsLoadingBySubmission}
-          inputsErrorBySubmission={inputsErrorBySubmission}
-          onLoadSubmissionInputs={loadSubmissionInputs}
-          psbtBySubmission={psbtBySubmission}
-          psbtLoadingBySubmission={psbtLoadingBySubmission}
-          psbtErrorBySubmission={psbtErrorBySubmission}
-          onLoadSubmissionPsbt={loadSubmissionPsbt}
-        />
-        <JsonPanel title="Signing data" value={signingData} error={signingError} />
+       <WirePacketsPanel
+  data={packetData}
+  error={packetError}
+  maxEvents={maxEvents}
+  inputsBySubmission={inputsBySubmission}
+  inputsLoadingBySubmission={inputsLoadingBySubmission}
+  inputsErrorBySubmission={inputsErrorBySubmission}
+  onLoadSubmissionInputs={loadSubmissionInputs}
+  psbtBySubmission={psbtBySubmission}
+  psbtLoadingBySubmission={psbtLoadingBySubmission}
+  psbtErrorBySubmission={psbtErrorBySubmission}
+  onLoadSubmissionPsbt={loadSubmissionPsbt}
+/>
+
+{Array.from(
+  new Set([
+    ...Object.keys(transactionBySubmission),
+    ...Object.keys(transactionLoadingBySubmission),
+    ...Object.keys(transactionErrorBySubmission),
+  ])
+)
+  .sort((a, b) => Number(a) - Number(b))
+  .map((submissionKey) => {
+    const submission = Number(submissionKey);
+
+    return (
+      <SubmissionTransactionPanel
+        key={`persisted-transaction-${submission}`}
+        submission={submission}
+        data={transactionBySubmission[submission]}
+        loading={Boolean(transactionLoadingBySubmission[submission])}
+        error={transactionErrorBySubmission[submission] || ""}
+      />
+    );
+  })}
+
+<JsonPanel
+  title="Signing data"
+  value={signingData}
+  error={signingError}
+/>
         <JsonPanel
           title="Network payload board"
           value={boardData}
@@ -1544,6 +2261,16 @@ export default function Home() {
           ROUTES.submissionPsbt({ ...args, submission: extra })
         );
       }
+      
+      if (kind === "transaction") {
+   return reqBytes(
+    ROUTES.submissionTransaction({
+      ...args,
+      submission: extra,
+    })
+    );
+  }
+      
       if (kind === "signing") {
         return req(ROUTES.signing({ ...args, commitment: extra }));
       }
@@ -1717,14 +2444,17 @@ export default function Home() {
                       onLog={() => fetchPanel(network, "log")}
                       onPackets={() => fetchPanel(network, "packets")}
                       onSubmissionInputs={(submission) =>
-                        fetchPanel(network, "inputs", submission)
+                       fetchPanel(network, "inputs", submission)
                       }
                       onSubmissionPsbt={(submission) =>
-                        fetchPanel(network, "psbt", submission)
-                      }
-                      onSigning={(commitment) =>
-                        fetchPanel(network, "signing", commitment)
-                      }
+                     fetchPanel(network, "psbt", submission)
+                     }
+                     onSubmissionTransaction={(submission) =>
+                     fetchPanel(network, "transaction", submission)
+                     }
+                     onSigning={(commitment) =>
+                     fetchPanel(network, "signing", commitment)
+                     }
                       onNetworkBoard={() => fetchPanel(network, "board")}
                     />
                   );
