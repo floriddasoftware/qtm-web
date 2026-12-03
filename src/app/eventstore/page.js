@@ -51,6 +51,12 @@ const ROUTES = {
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt`,
   ],
+  
+  submissionTransaction: ({ name, activation, network, submission }) => [
+  "GET",
+  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/transaction`,
+ ],
+  
   signing: ({ name, activation, network, commitment }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(commitment)}/signing`,
@@ -796,6 +802,10 @@ function NetworkCard(props) {
   const [psbtErrorBySubmission, setPsbtErrorBySubmission] = useState({});
 
   const [observationFlow, setObservationFlow] = useState("receive");
+  
+  const [transactionBySubmission, setTransactionBySubmission] = useState({});
+  const [transactionLoadingBySubmission, setTransactionLoadingBySubmission] = useState({});
+  const [transactionErrorBySubmission, setTransactionErrorBySubmission] = useState({});
 
   const [signingData, setSigningData] = useState(null);
   const [signingError, setSigningError] = useState("");
@@ -803,19 +813,28 @@ function NetworkCard(props) {
   const [boardError, setBoardError] = useState("");
   const [panelBusy, setPanelBusy] = useState("");
 
-  const commitments = useMemo(
-    () => [
-      ...new Set(
-        (packetData?.submissions || [])
-          .flatMap((submission) =>
-            Array.isArray(submission?.packets) ? submission.packets : []
-          )
-          .map((packet) => packet?.commitment)
-          .filter(Boolean)
-      ),
-    ],
-    [packetData]
-  );
+  const submissionCommitments = useMemo(
+  () =>
+    (packetData?.submissions || [])
+      .filter(
+        (entry) =>
+          Number(entry?.unit) > 0 &&
+          entry?.persisted === true &&
+          Number(entry?.submission) > 0
+      )
+      .flatMap((entry) => {
+        const submission = Number(entry.submission);
+
+        return (Array.isArray(entry?.packets) ? entry.packets : [])
+          .filter((packet) => packet?.commitment)
+          .map((packet) => ({
+            submission,
+            commitment: packet.commitment,
+            unit: Number(entry.unit),
+          }));
+      }),
+  [packetData]
+);
 
   async function runPanel(key, fn, setValue, setError, label) {
     setPanelBusy(key);
@@ -920,6 +939,42 @@ function NetworkCard(props) {
       }));
     }
   }
+  
+  
+  async function loadSubmissionTransaction(submission) {
+  if (!Number.isSafeInteger(submission) || submission <= 0) return;
+
+  setTransactionLoadingBySubmission((prev) => ({
+    ...prev,
+    [submission]: true,
+  }));
+
+  setTransactionErrorBySubmission((prev) => ({
+    ...prev,
+    [submission]: "",
+  }));
+
+  try {
+    const transaction = await onSubmissionTransaction(submission);
+
+    setTransactionBySubmission((prev) => ({
+      ...prev,
+      [submission]: transaction,
+    }));
+  } catch (e) {
+    setTransactionErrorBySubmission((prev) => ({
+      ...prev,
+      [submission]:
+        e?.message ||
+        `Failed to load persisted transaction for submission #${submission}.`,
+    }));
+  } finally {
+    setTransactionLoadingBySubmission((prev) => ({
+      ...prev,
+      [submission]: false,
+    }));
+  }
+}
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
