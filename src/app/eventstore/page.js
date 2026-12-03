@@ -1645,7 +1645,7 @@ export default function Home() {
                       minerStatus={minerStatuses[key]}
                       minerBusy={Boolean(minerBusy[key])}
                       minerMessage={minerMessages[key]}
-                      onStart={() => minerAction(network, "start")}
+                      onStart={(flow) => minerAction(network, "start", flow)}
                       onStop={() => minerAction(network, "stop")}
                       onRefresh={() =>
                         refreshStatus(
