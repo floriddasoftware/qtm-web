@@ -795,6 +795,8 @@ function NetworkCard(props) {
   const [psbtLoadingBySubmission, setPsbtLoadingBySubmission] = useState({});
   const [psbtErrorBySubmission, setPsbtErrorBySubmission] = useState({});
 
+  const [observationFlow, setObservationFlow] = useState("receive");
+
   const [signingData, setSigningData] = useState(null);
   const [signingError, setSigningError] = useState("");
   const [boardData, setBoardData] = useState(null);
@@ -998,68 +1000,89 @@ function NetworkCard(props) {
           </p>
         )}
       </div>
-      <div className={`mt-3 ${subCard}`}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold">BitMiner</span>
-          {minerStatus?.pid != null && (
-            <span className="font-mono text-[11px] text-zinc-500">
-              PID {minerStatus.pid}
-            </span>
-          )}
-        </div>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={btnSuccess}
-            disabled={minerBusy || running}
-            onClick={onStart}
-          >
-            {minerBusy ? "Working…" : "Start"}
-          </button>
-          <button
-            type="button"
-            className={btnError}
-            disabled={minerBusy || !running}
-            onClick={onStop}
-          >
-            {minerBusy ? "Working…" : "Stop"}
-          </button>
-          <button
-            type="button"
-            className={btnNeutral}
-            disabled={minerBusy}
-            onClick={onRefresh}
-          >
-            Refresh
-          </button>
-        </div>
-        {minerMessage && (
-          <p
-            role="status"
-            className={`mt-2 ${
-              /fail|error|unable|invalid/i.test(minerMessage) ? errText : okText
-            }`}
-          >
-            {minerMessage}
-          </p>
-        )}
-        {minerStatus?.error && !running && (
-          <p className={`mt-1.5 whitespace-pre-wrap ${errText}`}>
-            {minerStatus.error}
-          </p>
-        )}
-        {minerStatus && (
-          <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500">
-            <div>
-              State: {running ? "running" : "stopped"} · Activation:{" "}
-              {minerStatus.activation ?? activeClip?.activation?.id}
-            </div>
-            <div className="truncate font-mono" title={minerStatus.log_path}>
-              Log: {minerStatus.log_path || "—"}
-            </div>
-          </div>
-        )}
+     <div className={`mt-3 ${subCard}`}>
+  <div className="flex items-center justify-between gap-2">
+    <span className="text-xs font-semibold">BitMiner</span>
+    {minerStatus?.pid != null && (
+      <span className="font-mono text-[11px] text-zinc-500">
+        PID {minerStatus.pid}
+      </span>
+    )}
+  </div>
+
+  <label className="mt-2.5 block text-[11px] font-medium text-zinc-500">
+    Observation flow
+    <select
+      value={observationFlow}
+      disabled={minerBusy || running}
+      onChange={(e) => setObservationFlow(e.target.value)}
+      className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+    >
+      <option value="receive">Receive</option>
+      <option value="change">Change</option>
+    </select>
+  </label>
+
+  <div className="mt-2.5 flex flex-wrap gap-2">
+    <button
+      type="button"
+      className={btnSuccess}
+      disabled={minerBusy || running}
+      onClick={() => onStart(observationFlow)}
+    >
+      {minerBusy ? "Working…" : "Start"}
+    </button>
+
+    <button
+      type="button"
+      className={btnError}
+      disabled={minerBusy || !running}
+      onClick={onStop}
+    >
+      {minerBusy ? "Working…" : "Stop"}
+    </button>
+
+    <button
+      type="button"
+      className={btnNeutral}
+      disabled={minerBusy}
+      onClick={onRefresh}
+    >
+      Refresh
+    </button>
+  </div>
+
+  {minerMessage && (
+    <p
+      role="status"
+      className={`mt-2 ${
+        /fail|error|unable|invalid/i.test(minerMessage)
+          ? errText
+          : okText
+      }`}
+    >
+      {minerMessage}
+    </p>
+  )}
+
+  {minerStatus?.error && !running && (
+    <p className={`mt-1.5 whitespace-pre-wrap ${errText}`}>
+      {minerStatus.error}
+    </p>
+  )}
+
+  {minerStatus && (
+    <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500">
+      <div>
+        State: {running ? "running" : "stopped"} · Activation:{" "}
+        {minerStatus.activation ?? activeClip?.activation?.id}
       </div>
+      <div className="truncate font-mono" title={minerStatus.log_path}>
+        Log: {minerStatus.log_path || "—"}
+      </div>
+    </div>
+  )}
+</div>
       <div className={`mt-3 ${subCard}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">Observation & payloads</span>
@@ -1417,7 +1440,7 @@ export default function Home() {
   );
 
   const minerAction = useCallback(
-    async (network, action) => {
+  async (network, action, flow = "receive") => {
       if (!activeClip) return;
       const name = activeClip.substrate.name;
       const activation = activeClip.activation.id;
@@ -1425,10 +1448,11 @@ export default function Home() {
       setMinerBusy((prev) => ({ ...prev, [key]: true }));
       try {
         const result = await req(
-          action === "start"
-            ? ROUTES.minerStart({ name, activation, network })
-            : ROUTES.minerStop({ name, activation, network })
-        );
+  action === "start"
+    ? ROUTES.minerStart({ name, activation, network })
+    : ROUTES.minerStop({ name, activation, network }),
+  action === "start" ? { flow } : undefined
+);
         setMinerMessages((prev) => ({
           ...prev,
           [key]:
