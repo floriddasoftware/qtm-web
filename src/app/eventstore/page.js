@@ -74,6 +74,8 @@ const ROUTES = {
 const btn =
   "inline-flex min-h-[34px] items-center justify-center rounded-xl border px-3.5 py-1.5 text-xs font-medium transition-all duration-200 ease-out active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40";
 const btnNeutral = `${btn} border-zinc-200/90 bg-white text-zinc-800 shadow-2xs hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80`;
+const btnSignRestrained =
+  "inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-xl border border-emerald-200/70 bg-transparent px-3.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors duration-200 ease-out hover:border-emerald-300 active:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/30 disabled:pointer-events-none disabled:opacity-40 dark:border-emerald-800/60 dark:bg-transparent dark:text-zinc-100 dark:hover:border-emerald-700/80 dark:active:border-emerald-600 dark:focus-visible:ring-emerald-500/25";
 const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white shadow-2xs hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200`;
 const btnSuccess = `${btn} border-emerald-200/90 bg-emerald-50/90 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100/80 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950/90`;
 const btnError = `${btn} border-rose-200/90 bg-rose-50/90 text-rose-700 hover:border-rose-300 hover:bg-rose-100/80 dark:border-rose-900/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-950/90`;
@@ -1080,6 +1082,76 @@ function SubmissionInputsPanel({ items, loading, error }) {
   );
 }
 
+function SubmissionSigningControl({
+  submission,
+  ownedCommitments,
+  panelBusy,
+  onLoadSubmissionTransaction,
+  onSignCommitment,
+}) {
+  const commitments = Array.isArray(ownedCommitments) ? ownedCommitments : [];
+  const [selectedCommitment, setSelectedCommitment] = useState(
+    () => commitments[0]?.commitment || ""
+  );
+
+  useEffect(() => {
+    if (!commitments.length) {
+      setSelectedCommitment("");
+      return;
+    }
+    const stillExists = commitments.some(
+      (item) => item.commitment === selectedCommitment
+    );
+    if (!stillExists) {
+      setSelectedCommitment(commitments[0].commitment);
+    }
+  }, [commitments, selectedCommitment]);
+
+  if (!commitments.length) return null;
+
+  const activeEntry =
+    commitments.find((item) => item.commitment === selectedCommitment) ||
+    commitments[0];
+  const commitmentToSign = activeEntry.commitment;
+  const hasMultiple = commitments.length > 1;
+  const selectId = `submission-${submission}-commitment-select`;
+
+  return (
+    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+      {hasMultiple && (
+        <select
+          id={selectId}
+          aria-label={`Commitment for submission ${submission}`}
+          value={commitmentToSign}
+          disabled={!!panelBusy}
+          onChange={(e) => setSelectedCommitment(e.target.value)}
+          className="min-h-[34px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-white px-2.5 py-1.5 font-mono text-[11px] text-zinc-800 outline-none transition-colors duration-200 focus:border-emerald-300 focus-visible:ring-2 focus-visible:ring-emerald-300/30 disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:max-w-[18rem] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-emerald-700/80 dark:focus-visible:ring-emerald-500/25"
+        >
+          {commitments.map((item) => (
+            <option
+              key={`${item.submission}-${item.commitment}`}
+              value={item.commitment}
+            >
+              U{item.unit} · S{item.submission} · {item.commitment}
+            </option>
+          ))}
+        </select>
+      )}
+      <button
+        type="button"
+        className={`${btnSignRestrained} w-full font-mono sm:w-auto`}
+        disabled={!!panelBusy || !commitmentToSign}
+        onClick={() => {
+          void onLoadSubmissionTransaction(submission);
+          onSignCommitment(commitmentToSign);
+        }}
+      >
+        Sign U{activeEntry.unit} · S{submission} · {commitmentToSign.slice(0, 8)}
+      </button>
+    </div>
+  );
+}
+
 function WirePacketsPanel({
   data,
   error,
@@ -1389,22 +1461,13 @@ function WirePacketsPanel({
                       >
                         {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
                       </button>
-                      {ownedCommitments.map(
-                        ({ submission: subId, commitment, unit: entryUnit }) => (
-                          <button
-                            key={`${subId}-${commitment}`}
-                            type="button"
-                            className={`${btnNeutral} font-mono`}
-                            disabled={!!panelBusy}
-                            onClick={() => {
-                              void onLoadSubmissionTransaction(subId);
-                              onSignCommitment(commitment);
-                            }}
-                          >
-                            Sign U{entryUnit} · S{subId} · {commitment.slice(0, 8)}
-                          </button>
-                        )
-                      )}
+                      <SubmissionSigningControl
+                        submission={submission}
+                        ownedCommitments={ownedCommitments}
+                        panelBusy={panelBusy}
+                        onLoadSubmissionTransaction={onLoadSubmissionTransaction}
+                        onSignCommitment={onSignCommitment}
+                      />
                     </div>
                     <SubmissionPsbtPanel
                       data={subPsbt}
