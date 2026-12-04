@@ -51,12 +51,12 @@ const ROUTES = {
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt`,
   ],
-  
+
   submissionTransaction: ({ name, activation, network, submission }) => [
-  "GET",
-  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/transaction`,
- ],
-  
+    "GET",
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/transaction`,
+  ],
+
   signing: ({ name, activation, network, commitment }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(commitment)}/signing`,
@@ -71,20 +71,46 @@ const ROUTES = {
   ],
 };
 
+/* ------------------------------------------------------------------ */
+/* Presentation tokens                                                 */
+/* ------------------------------------------------------------------ */
+
 const btn =
-  "inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40";
-const btnNeutral = `${btn} border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800`;
-const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200`;
-const btnSuccess = `${btn} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300`;
-const btnError = `${btn} border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/60 dark:text-rose-300`;
+  "inline-flex min-h-[2.5rem] items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-all duration-200 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100 sm:min-h-[2rem] sm:py-1.5";
+const btnNeutral = `${btn} border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800`;
+const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-700 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300`;
+const btnSuccess = `${btn} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950`;
+const btnError = `${btn} border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-950`;
 const card =
-  "rounded-xl border border-zinc-200/90 bg-white p-4 dark:border-zinc-800/90 dark:bg-zinc-900/90";
+  "rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-sm shadow-zinc-900/[0.03] transition-colors duration-200 hover:border-zinc-300 dark:border-zinc-800/90 dark:bg-zinc-900/90 dark:shadow-none dark:hover:border-zinc-700 sm:p-5";
 const subCard =
-  "rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/60";
+  "rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 transition-colors duration-200 dark:border-zinc-800 dark:bg-zinc-950/60 sm:p-3.5";
+const surface =
+  "rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900";
+const codeBox =
+  "rounded-lg border border-zinc-200 bg-zinc-50 p-2 font-mono text-[11px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200";
 const metricBox =
-  "rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/70";
+  "rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-2.5 transition-colors duration-200 dark:border-zinc-800 dark:bg-zinc-950/70";
 const errText = "text-xs font-medium text-rose-600 dark:text-rose-300";
 const okText = "text-xs font-medium text-emerald-600 dark:text-emerald-300";
+const summaryClass =
+  "group flex cursor-pointer select-none list-none items-center gap-1.5 text-[11px] font-medium text-zinc-500 transition-colors duration-200 hover:text-zinc-700 dark:hover:text-zinc-300 [&::-webkit-details-marker]:hidden";
+const chevronClass =
+  "inline-block transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none";
+const EMPTY_LIST = [];
+
+function Spinner({ className = "" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-600 motion-reduce:animate-none dark:border-zinc-700 dark:border-t-zinc-300 ${className}`}
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Fetch helpers                                                       */
+/* ------------------------------------------------------------------ */
 
 async function req([method, path], body, signal) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -143,6 +169,10 @@ async function reqBytes([method, path]) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* PSBT panel                                                          */
+/* ------------------------------------------------------------------ */
+
 function SubmissionPsbtPanel({
   data,
   inputs,
@@ -170,8 +200,8 @@ function SubmissionPsbtPanel({
 
   return (
     <div className={`mt-3 space-y-3 ${subCard}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">
           Persisted PSBT
         </span>
         {data && (
@@ -181,14 +211,15 @@ function SubmissionPsbtPanel({
         )}
       </div>
       {loading ? (
-        <p className="text-xs text-zinc-500">
+        <p className="flex items-center gap-2 text-xs text-zinc-500">
+          <Spinner />
           Loading PSBT…
         </p>
       ) : error ? (
         <p className={errText}>{error}</p>
       ) : data ? (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {[
               ["Inputs", inputList.length],
               ["Outputs", outputList.length],
@@ -219,7 +250,7 @@ function SubmissionPsbtPanel({
             <div className="mb-1 text-[11px] font-medium text-zinc-500">
               PSBT serialized bytes · hexadecimal
             </div>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">
+            <pre className={`max-h-72 overflow-auto whitespace-pre-wrap break-all ${codeBox} p-2.5`}>
               {data.hex}
             </pre>
           </div>
@@ -229,6 +260,9 @@ function SubmissionPsbtPanel({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Transaction decoding                                                */
+/* ------------------------------------------------------------------ */
 
 function hexToBytes(hex) {
   if (
@@ -535,6 +569,10 @@ async function hash160Hex(publicKeyHex) {
   return ripemd160(new Uint8Array(sha256));
 }
 
+/* ------------------------------------------------------------------ */
+/* Transaction panel                                                   */
+/* ------------------------------------------------------------------ */
+
 function SubmissionTransactionPanel({
   submission,
   data,
@@ -544,9 +582,9 @@ function SubmissionTransactionPanel({
   const [inputChecks, setInputChecks] = useState({});
 
   const decoded = data?.decoded;
-  const inputs = Array.isArray(decoded?.inputs) ? decoded.inputs : [];
-  const outputs = Array.isArray(decoded?.outputs) ? decoded.outputs : [];
-  const persistedInputs = Array.isArray(data?.inputs) ? data.inputs : [];
+  const inputs = Array.isArray(decoded?.inputs) ? decoded.inputs : EMPTY_LIST;
+  const outputs = Array.isArray(decoded?.outputs) ? decoded.outputs : EMPTY_LIST;
+  const persistedInputs = Array.isArray(data?.inputs) ? data.inputs : EMPTY_LIST;
 
   useEffect(() => {
     let cancelled = false;
@@ -674,14 +712,15 @@ function SubmissionTransactionPanel({
       </div>
 
       {loading ? (
-        <p className="text-xs text-zinc-500">
+        <p className="flex items-center gap-2 text-xs text-zinc-500">
+          <Spinner />
           Loading persisted transaction #{submission}…
         </p>
       ) : error ? (
         <p className={errText}>{error}</p>
       ) : decoded ? (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2">
             <div className={metricBox}>
               <div className="text-[11px] text-zinc-500">Inputs</div>
               <div className="mt-1 text-sm font-semibold tabular-nums">
@@ -702,164 +741,176 @@ function SubmissionTransactionPanel({
             </div>
           </div>
 
-          <div>
-            <h4 className="mb-2 text-xs font-semibold">
-              Transaction inputs · witness public-key verification
-            </h4>
+          <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+            <div className="min-w-0 rounded-lg border border-l-4 border-zinc-200 border-l-blue-500/70 bg-white p-3 dark:border-zinc-800 dark:border-l-blue-400/70 dark:bg-zinc-900/60">
+              <h4 className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                  Inputs
+                </span>
+                <span className="text-zinc-700 dark:text-zinc-200">
+                  Witness public-key verification
+                </span>
+              </h4>
 
-            {!inputs.length ? (
-              <p className="text-xs text-zinc-500">No decoded inputs.</p>
-            ) : (
-              <div className="space-y-2">
-                {inputs.map((input, index) => {
-                  const persistedInput =
-                    persistedInputs.find(
-                      (item) => Number(item?.input_index) === index
-                    ) || persistedInputs[index];
+              {!inputs.length ? (
+                <p className="text-xs text-zinc-500">No decoded inputs.</p>
+              ) : (
+                <div className="space-y-2">
+                  {inputs.map((input, index) => {
+                    const persistedInput =
+                      persistedInputs.find(
+                        (item) => Number(item?.input_index) === index
+                      ) || persistedInputs[index];
 
-                  const check = inputChecks[index];
-                  const txid =
-                    persistedInput?.previous_output_txid || input.txid;
-                  const vout =
-                    persistedInput?.previous_output_vout ?? input.vout;
+                    const check = inputChecks[index];
+                    const txid =
+                      persistedInput?.previous_output_txid || input.txid;
+                    const vout =
+                      persistedInput?.previous_output_vout ?? input.vout;
 
-                  return (
-                    <div
-                      key={`transaction-${submission}-input-${index}`}
-                      className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold">
-                          Input #{index}
-                        </span>
-                        <span
-                          className={`text-[11px] font-semibold ${
-                            check?.status === "MATCH"
-                              ? okText
-                              : check?.status === "MISMATCH"
-                                ? errText
-                                : "text-zinc-500"
-                          }`}
-                        >
-                          {check?.status || "Checking HASH160…"}
-                        </span>
-                      </div>
-
-                      <div className="mt-2 space-y-2 text-[11px]">
-                        <div>
-                          <div className="text-zinc-500">
-                            Previous output
-                          </div>
-                          <div className="break-all font-mono">
-                            {txid}:{vout}
-                          </div>
+                    return (
+                      <div
+                        key={`transaction-${submission}-input-${index}`}
+                        className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 transition-colors duration-200 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:border-zinc-700"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold">
+                            Input #{index}
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold transition-colors duration-300 ${
+                              check?.status === "MATCH"
+                                ? "text-emerald-600 dark:text-emerald-300"
+                                : check?.status === "MISMATCH"
+                                  ? "text-rose-600 dark:text-rose-300"
+                                  : "text-zinc-500"
+                            }`}
+                          >
+                            {check?.status || "Checking HASH160…"}
+                          </span>
                         </div>
 
-                        <div>
-                          <div className="text-zinc-500">
-                            Input value
-                          </div>
-                          <div className="font-mono tabular-nums">
-                            {persistedInput?.value != null
-                              ? `${persistedInput.value} sat`
-                              : "Not supplied by input record"}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="text-zinc-500">
-                            Witness public key
-                          </div>
-                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded border border-zinc-200 bg-zinc-50 p-2 font-mono dark:border-zinc-800 dark:bg-zinc-950">
-                            {check?.publicKey || "No public key found in witness"}
-                          </pre>
-                        </div>
-
-                        <div>
-                          <div className="text-zinc-500">
-                            Previous-output scriptPubKey
-                          </div>
-                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded border border-zinc-200 bg-zinc-50 p-2 font-mono dark:border-zinc-800 dark:bg-zinc-950">
-                            {check?.scriptPubkey || "Not available for this outpoint"}
-                          </pre>
-                        </div>
-
-                        {check?.expectedHash && (
+                        <div className="mt-2 space-y-2 text-[11px]">
                           <div>
                             <div className="text-zinc-500">
-                              Expected HASH160 · actual HASH160
+                              Previous output
                             </div>
-                            <div className="mt-1 break-all font-mono">
-                              {check.expectedHash}
-                              <span className="mx-1 text-zinc-400">/</span>
-                              {check.actualHash || "Calculating…"}
+                            <div className="break-all font-mono">
+                              {txid}:{vout}
                             </div>
                           </div>
-                        )}
+
+                          <div>
+                            <div className="text-zinc-500">
+                              Input value
+                            </div>
+                            <div className="font-mono tabular-nums">
+                              {persistedInput?.value != null
+                                ? `${persistedInput.value} sat`
+                                : "Not supplied by input record"}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-zinc-500">
+                              Witness public key
+                            </div>
+                            <pre className={`mt-1 overflow-x-auto whitespace-pre-wrap break-all ${codeBox}`}>
+                              {check?.publicKey || "No public key found in witness"}
+                            </pre>
+                          </div>
+
+                          <div>
+                            <div className="text-zinc-500">
+                              Previous-output scriptPubKey
+                            </div>
+                            <pre className={`mt-1 overflow-x-auto whitespace-pre-wrap break-all ${codeBox}`}>
+                              {check?.scriptPubkey || "Not available for this outpoint"}
+                            </pre>
+                          </div>
+
+                          {check?.expectedHash && (
+                            <div>
+                              <div className="text-zinc-500">
+                                Expected HASH160 · actual HASH160
+                              </div>
+                              <div className="mt-1 break-all font-mono">
+                                {check.expectedHash}
+                                <span className="mx-1 text-zinc-400">/</span>
+                                {check.actualHash || "Calculating…"}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
-          <div>
-            <h4 className="mb-2 text-xs font-semibold">
-              Transaction outputs
-            </h4>
+            <div className="min-w-0 rounded-lg border border-l-4 border-zinc-200 border-l-zinc-400 bg-white p-3 dark:border-zinc-800 dark:border-l-zinc-600 dark:bg-zinc-900/60">
+              <h4 className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  Outputs
+                </span>
+                <span className="text-zinc-700 dark:text-zinc-200">
+                  Transaction outputs
+                </span>
+              </h4>
 
-            {!outputs.length ? (
-              <p className="text-xs text-zinc-500">No decoded outputs.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-                <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-zinc-200 text-[11px] text-zinc-500 dark:border-zinc-800">
-                      <th className="px-2 py-2 font-medium">Output</th>
-                      <th className="px-2 py-2 font-medium">Index</th>
-                      <th className="px-2 py-2 font-medium">Value (sat)</th>
-                      <th className="px-2 py-2 font-medium">Script Pubkey</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {outputs.map((output) => (
-                      <tr
-                        key={`transaction-${submission}-output-${output.index}`}
-                        className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
-                      >
-                        <td className="px-2 py-2">
-                          <span
-                            title="Persisted transaction output"
-                            className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 align-middle"
-                          />
-                          <span className="ml-1.5">🟢</span>
-                        </td>
-                        <td className="px-2 py-2 tabular-nums">
-                          {output.index}
-                        </td>
-                        <td className="px-2 py-2 font-mono tabular-nums">
-                          {output.value_sat.toLocaleString()}
-                        </td>
-                        <td className="max-w-[22rem] px-2 py-2">
-                          <div className="break-all font-mono text-[11px]">
-                            {output.script_pubkey || "—"}
-                          </div>
-                        </td>
+              {!outputs.length ? (
+                <p className="text-xs text-zinc-500">No decoded outputs.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                  <table className="w-full min-w-[460px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60">
+                        <th className="px-2 py-2 font-medium">Output</th>
+                        <th className="px-2 py-2 font-medium">Index</th>
+                        <th className="px-2 py-2 font-medium">Value (sat)</th>
+                        <th className="px-2 py-2 font-medium">Script Pubkey</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody>
+                      {outputs.map((output) => (
+                        <tr
+                          key={`transaction-${submission}-output-${output.index}`}
+                          className="border-b border-zinc-100 transition-colors duration-200 last:border-0 hover:bg-zinc-50 dark:border-zinc-800/60 dark:hover:bg-zinc-800/40"
+                        >
+                          <td className="px-2 py-2">
+                            <span
+                              title="Persisted transaction output"
+                              className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 align-middle"
+                            />
+                          </td>
+                          <td className="px-2 py-2 tabular-nums">
+                            {output.index}
+                          </td>
+                          <td className="px-2 py-2 font-mono tabular-nums">
+                            {output.value_sat.toLocaleString()}
+                          </td>
+                          <td className="max-w-[22rem] px-2 py-2">
+                            <div className="break-all font-mono text-[11px]">
+                              {output.script_pubkey || "—"}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
 
           {data.hex && (
-            <details>
-              <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+            <details className="group">
+              <summary className={summaryClass}>
+                <span aria-hidden="true" className={chevronClass}>›</span>
                 Persisted transaction hex
               </summary>
-              <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-900">
+              <pre className={`mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all ${codeBox} p-2.5`}>
                 {data.hex}
               </pre>
             </details>
@@ -895,6 +946,10 @@ function compactIds(ids) {
   return ranges.join(", ");
 }
 
+/* ------------------------------------------------------------------ */
+/* JSON panel                                                          */
+/* ------------------------------------------------------------------ */
+
 function JsonPanel({ title, value, error }) {
   const [copied, setCopied] = useState(false);
   if (value == null && !error) return null;
@@ -921,7 +976,7 @@ function JsonPanel({ title, value, error }) {
           <button
             type="button"
             onClick={copy}
-            className="rounded px-2 py-0.5 text-[11px] font-medium text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
+            className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-500 transition-colors duration-200 hover:bg-zinc-200/70 hover:text-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             {copied ? "Copied" : "Copy"}
           </button>
@@ -931,15 +986,16 @@ function JsonPanel({ title, value, error }) {
         <p className={`whitespace-pre-wrap ${errText}`}>{error}</p>
       ) : (
         <>
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-xs leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+          <pre className={`max-h-72 overflow-auto whitespace-pre-wrap break-all ${codeBox} p-2.5 text-xs`}>
             {formatted}
           </pre>
           {typeof value !== "string" && (
-            <details className="mt-2">
-              <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+            <details className="group mt-2">
+              <summary className={summaryClass}>
+                <span aria-hidden="true" className={chevronClass}>›</span>
                 JSON details
               </summary>
-              <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2.5 font-mono text-[11px] dark:border-zinc-800 dark:bg-zinc-900">
+              <pre className={`mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-all ${codeBox} p-2.5`}>
                 {formatted}
               </pre>
             </details>
@@ -950,13 +1006,17 @@ function JsonPanel({ title, value, error }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Persisted inputs panel                                              */
+/* ------------------------------------------------------------------ */
+
 function SubmissionInputsPanel({ items, loading, error }) {
   if (!loading && !error && !Array.isArray(items)) return null;
   const list = Array.isArray(items) ? items : [];
 
   return (
     <div className={`mt-3 ${subCard}`}>
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
           Persisted inputs
         </span>
@@ -983,16 +1043,19 @@ function SubmissionInputsPanel({ items, loading, error }) {
       {error ? (
         <p className={`whitespace-pre-wrap ${errText}`}>{error}</p>
       ) : loading ? (
-        <p className="text-xs text-zinc-500">Loading submission inputs…</p>
+        <p className="flex items-center gap-2 text-xs text-zinc-500">
+          <Spinner />
+          Loading submission inputs…
+        </p>
       ) : !list.length ? (
         <p className="text-xs text-zinc-500">
           No persisted input records found for this submission.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           <table className="w-full min-w-[640px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-zinc-200 text-[11px] text-zinc-500 dark:border-zinc-800">
+              <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60">
                 {[
                   "Index",
                   "Prevout (txid:vout)",
@@ -1003,7 +1066,7 @@ function SubmissionInputsPanel({ items, loading, error }) {
                 ].map((label) => (
                   <th
                     key={label}
-                    className="px-2 py-1.5 font-medium first:pl-0 last:pr-0"
+                    className="px-2 py-1.5 font-medium"
                   >
                     {label}
                   </th>
@@ -1031,9 +1094,9 @@ function SubmissionInputsPanel({ items, loading, error }) {
                 return (
                   <tr
                     key={`${inputIndex}-${outpoint}-${idx}`}
-                    className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
+                    className="border-b border-zinc-100 transition-colors duration-200 last:border-0 hover:bg-zinc-50 dark:border-zinc-800/60 dark:hover:bg-zinc-800/40"
                   >
-                    <td className="py-1.5 pr-2 tabular-nums text-zinc-500">
+                    <td className="px-2 py-1.5 tabular-nums text-zinc-500">
                       {inputIndex}
                     </td>
                     <td
@@ -1056,7 +1119,7 @@ function SubmissionInputsPanel({ items, loading, error }) {
                     <td className="px-2 py-1.5 tabular-nums">
                       {witnessCount}
                     </td>
-                    <td className="py-1.5 pl-2 font-mono text-[11px] tabular-nums">
+                    <td className="px-2 py-1.5 font-mono text-[11px] tabular-nums">
                       {inp?.sequence ?? "—"}
                     </td>
                   </tr>
@@ -1070,6 +1133,10 @@ function SubmissionInputsPanel({ items, loading, error }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* WirePackets panel — each submission owns its actions and panels     */
+/* ------------------------------------------------------------------ */
+
 function WirePacketsPanel({
   data,
   error,
@@ -1082,6 +1149,15 @@ function WirePacketsPanel({
   psbtLoadingBySubmission,
   psbtErrorBySubmission,
   onLoadSubmissionPsbt,
+  transactionBySubmission,
+  transactionLoadingBySubmission,
+  transactionErrorBySubmission,
+  submissionCommitments,
+  onSign,
+  panelBusy,
+  signingSubmission,
+  signingData,
+  signingError,
 }) {
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
@@ -1131,6 +1207,9 @@ function WirePacketsPanel({
           0
         );
 
+  const chip =
+    "rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900";
+
   return (
     <div className={`mt-3 space-y-3 ${subCard}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1138,18 +1217,12 @@ function WirePacketsPanel({
           Submissions · Budget 1–{budgetMax}
         </span>
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums text-zinc-600 dark:text-zinc-400">
-          <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">
-            {unitCount} units
-          </span>
-          <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+          <span className={chip}>{unitCount} units</span>
+          <span className={chip}>
             {persistedCount}/{submissionCount} persisted
           </span>
-          <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">
-            {packetCount} packets
-          </span>
-          <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 dark:border-zinc-800 dark:bg-zinc-900">
-            {bytes.toLocaleString()} B
-          </span>
+          <span className={chip}>{packetCount} packets</span>
+          <span className={chip}>{bytes.toLocaleString()} B</span>
           <button
             type="button"
             className={btnNeutral}
@@ -1160,7 +1233,7 @@ function WirePacketsPanel({
           </button>
         </div>
       </div>
-      <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className={`${surface} p-3`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
             Budget coverage
@@ -1179,7 +1252,7 @@ function WirePacketsPanel({
           className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 ring-1 ring-inset ring-zinc-200/80 dark:bg-zinc-950 dark:ring-zinc-800"
         >
           <div
-            className="h-full rounded-full bg-blue-600 transition-[width] duration-300 dark:bg-blue-500"
+            className="h-full rounded-full bg-blue-600 transition-[width] duration-500 ease-out motion-reduce:transition-none dark:bg-blue-500"
             style={{ width: `${percent}%` }}
           />
         </div>
@@ -1203,7 +1276,7 @@ function WirePacketsPanel({
           No unit budget submissions returned for this response.
         </p>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3 lg:space-y-4">
           {entries.map((entry, idx) => {
             const packets = Array.isArray(entry?.packets) ? entry.packets : [];
             const unit = Number(entry?.unit ?? idx);
@@ -1230,36 +1303,57 @@ function WirePacketsPanel({
             const subPsbtError = hasSubmissionId
               ? psbtErrorBySubmission?.[submission] || ""
               : "";
+            const subTransaction = hasSubmissionId
+              ? transactionBySubmission?.[submission]
+              : undefined;
+            const subTransactionLoading = hasSubmissionId
+              ? Boolean(transactionLoadingBySubmission?.[submission])
+              : false;
+            const subTransactionError = hasSubmissionId
+              ? transactionErrorBySubmission?.[submission] || ""
+              : "";
+            const subCommitments = hasSubmissionId
+              ? (submissionCommitments || []).filter(
+                  (item) => item.submission === submission
+                )
+              : [];
+            const ownsSigningResult =
+              hasSubmissionId && signingSubmission === submission;
 
             return (
               <div
                 key={`unit-${unit}-submission-${submission}-${idx}`}
-                className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
+                className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm shadow-zinc-900/[0.03] transition-colors duration-200 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none dark:hover:border-zinc-700 sm:p-4 lg:p-5"
               >
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                        Unit {unit} ·{" "}
-                        {structural ? "Structural unit (0)" : `Submission #${submission}`}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          structural
-                            ? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
-                            : persisted
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                        }`}
-                      >
-                        {structural ? "Structural · No file" : persisted ? "Persisted" : "Missing"}
-                      </span>
-                    </div>
-                    {entry?.path && (
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
-                        {entry.path}
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 font-mono text-[11px] font-semibold tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                      {structural ? "U0" : `#${submission}`}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 sm:text-sm">
+                          Unit {unit} ·{" "}
+                          {structural ? "Structural unit (0)" : `Submission #${submission}`}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors duration-300 ${
+                            structural
+                              ? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                              : persisted
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                          }`}
+                        >
+                          {structural ? "Structural · No file" : persisted ? "Persisted" : "Missing"}
+                        </span>
                       </div>
-                    )}
+                      {entry?.path && (
+                        <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
+                          {entry.path}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="flex gap-1.5 text-[11px] tabular-nums text-zinc-500">
                     <span>{Number(entry?.bytes || 0).toLocaleString()} B</span>
@@ -1282,7 +1376,7 @@ function WirePacketsPanel({
                     Persisted file contains no decoded packets.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/40">
                     <table className="w-full min-w-[620px] border-collapse text-left text-xs">
                       <thead>
                         <tr className="border-b border-zinc-200 text-[11px] text-zinc-500 dark:border-zinc-800">
@@ -1296,7 +1390,7 @@ function WirePacketsPanel({
                           ].map((label) => (
                             <th
                               key={label}
-                              className="px-2 py-1.5 font-medium first:pl-0 last:pr-0"
+                              className="px-2 py-1.5 font-medium"
                             >
                               {label}
                             </th>
@@ -1307,9 +1401,9 @@ function WirePacketsPanel({
                         {packets.map((packet, pIdx) => (
                           <tr
                             key={`${unit}-${submission}-${packet.txid}-${packet.vout}-${pIdx}`}
-                            className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
+                            className="border-b border-zinc-100 transition-colors duration-200 last:border-0 hover:bg-white dark:border-zinc-800/60 dark:hover:bg-zinc-800/40"
                           >
-                            <td className="py-1.5 pr-2 tabular-nums text-zinc-400">
+                            <td className="px-2 py-1.5 tabular-nums text-zinc-400">
                               {pIdx + 1}
                             </td>
                             <td
@@ -1333,7 +1427,7 @@ function WirePacketsPanel({
                               {packet.script_pubkey || "—"}
                             </td>
                             <td
-                              className="max-w-[10rem] truncate py-1.5 pl-2 font-mono text-[11px]"
+                              className="max-w-[10rem] truncate px-2 py-1.5 font-mono text-[11px]"
                               title={packet.commitment}
                             >
                               {packet.commitment || "—"}
@@ -1355,8 +1449,26 @@ function WirePacketsPanel({
                           onLoadSubmissionPsbt(submission, packets)
                         }
                       >
-                        {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
+                        {subPsbtLoading ? (
+                          <>
+                            <Spinner />
+                            Loading PSBT…
+                          </>
+                        ) : (
+                          "View PSBT"
+                        )}
                       </button>
+                      {subCommitments.map(({ commitment, unit: commitmentUnit }) => (
+                        <button
+                          key={`${submission}-${commitment}`}
+                          type="button"
+                          className={`${btnNeutral} font-mono`}
+                          disabled={!!panelBusy}
+                          onClick={() => onSign(submission, commitment)}
+                        >
+                          Sign U{commitmentUnit} · S{submission} · {commitment.slice(0, 8)}
+                        </button>
+                      ))}
                     </div>
                     <SubmissionPsbtPanel
                       data={subPsbt}
@@ -1370,6 +1482,19 @@ function WirePacketsPanel({
                       loading={subInputsLoading}
                       error={subInputsError}
                     />
+                    <SubmissionTransactionPanel
+                      submission={submission}
+                      data={subTransaction}
+                      loading={subTransactionLoading}
+                      error={subTransactionError}
+                    />
+                    {ownsSigningResult && (
+                      <JsonPanel
+                        title="Signing data"
+                        value={signingData}
+                        error={signingError}
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -1377,11 +1502,12 @@ function WirePacketsPanel({
           })}
         </div>
       )}
-      <details className="text-[11px] text-zinc-500">
-        <summary className="cursor-pointer select-none hover:text-zinc-700 dark:hover:text-zinc-300">
+      <details className="group text-[11px] text-zinc-500">
+        <summary className={summaryClass}>
+          <span aria-hidden="true" className={chevronClass}>›</span>
           Raw aggregate response
         </summary>
-        <pre className="mt-1.5 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200 bg-white p-2 font-mono text-[11px] dark:border-zinc-800 dark:bg-zinc-900">
+        <pre className={`mt-1.5 max-h-44 overflow-auto whitespace-pre-wrap break-all ${codeBox}`}>
           {JSON.stringify(data, null, 2)}
         </pre>
       </details>
@@ -1407,6 +1533,10 @@ function EventMetrics({ event }) {
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Network card                                                        */
+/* ------------------------------------------------------------------ */
 
 function NetworkCard(props) {
   const {
@@ -1444,39 +1574,41 @@ function NetworkCard(props) {
   const [psbtErrorBySubmission, setPsbtErrorBySubmission] = useState({});
 
   const [observationFlow, setObservationFlow] = useState("receive");
-  
+
   const [transactionBySubmission, setTransactionBySubmission] = useState({});
   const [transactionLoadingBySubmission, setTransactionLoadingBySubmission] = useState({});
   const [transactionErrorBySubmission, setTransactionErrorBySubmission] = useState({});
 
   const [signingData, setSigningData] = useState(null);
   const [signingError, setSigningError] = useState("");
+  // Presentation only: remembers which submission owns the signing result.
+  const [signingSubmission, setSigningSubmission] = useState(null);
   const [boardData, setBoardData] = useState(null);
   const [boardError, setBoardError] = useState("");
   const [panelBusy, setPanelBusy] = useState("");
 
   const submissionCommitments = useMemo(
-  () =>
-    (packetData?.submissions || [])
-      .filter(
-        (entry) =>
-          Number(entry?.unit) > 0 &&
-          entry?.persisted === true &&
-          Number(entry?.submission) > 0
-      )
-      .flatMap((entry) => {
-        const submission = Number(entry.submission);
+    () =>
+      (packetData?.submissions || [])
+        .filter(
+          (entry) =>
+            Number(entry?.unit) > 0 &&
+            entry?.persisted === true &&
+            Number(entry?.submission) > 0
+        )
+        .flatMap((entry) => {
+          const submission = Number(entry.submission);
 
-        return (Array.isArray(entry?.packets) ? entry.packets : [])
-          .filter((packet) => packet?.commitment)
-          .map((packet) => ({
-            submission,
-            commitment: packet.commitment,
-            unit: Number(entry.unit),
-          }));
-      }),
-  [packetData]
-);
+          return (Array.isArray(entry?.packets) ? entry.packets : [])
+            .filter((packet) => packet?.commitment)
+            .map((packet) => ({
+              submission,
+              commitment: packet.commitment,
+              unit: Number(entry.unit),
+            }));
+        }),
+    [packetData]
+  );
 
   async function runPanel(key, fn, setValue, setError, label) {
     setPanelBusy(key);
@@ -1581,84 +1713,97 @@ function NetworkCard(props) {
       }));
     }
   }
-  
-  
-async function loadSubmissionTransaction(submission) {
-  if (!Number.isSafeInteger(submission) || submission <= 0) return;
 
-  setTransactionLoadingBySubmission((prev) => ({
-    ...prev,
-    [submission]: true,
-  }));
+  async function loadSubmissionTransaction(submission) {
+    if (!Number.isSafeInteger(submission) || submission <= 0) return;
 
-  setTransactionErrorBySubmission((prev) => ({
-    ...prev,
-    [submission]: "",
-  }));
-
-  setTransactionBySubmission((prev) => {
-    const next = { ...prev };
-    delete next[submission];
-    return next;
-  });
-
-  try {
-    const [transaction, inputResponse] = await Promise.all([
-      onSubmissionTransaction(submission),
-      onSubmissionInputs(submission),
-    ]);
-
-    const inputs = Array.isArray(inputResponse)
-      ? inputResponse
-      : Array.isArray(inputResponse?.inputs)
-        ? inputResponse.inputs
-        : [];
-
-    // Decode the raw persisted Bitcoin transaction returned by the API.
-    const decoded = decodeBitcoinTransaction(transaction.hex);
-
-    // Resolve previous-output scripts from persisted WirePackets,
-    // indexed by the input's previous txid:vout.
-    const prevoutScripts = {};
-
-    for (const entry of packetData?.submissions || []) {
-      for (const packet of entry?.packets || []) {
-        if (
-          packet?.txid &&
-          packet?.vout != null &&
-          packet?.script_pubkey
-        ) {
-          const key =
-            `${String(packet.txid).toLowerCase()}:${Number(packet.vout)}`;
-
-          prevoutScripts[key] = packet.script_pubkey;
-        }
-      }
-    }
-
-    setTransactionBySubmission((prev) => ({
-      ...prev,
-      [submission]: {
-        ...transaction,
-        decoded,
-        inputs,
-        prevoutScripts,
-      },
-    }));
-  } catch (e) {
-    setTransactionErrorBySubmission((prev) => ({
-      ...prev,
-      [submission]:
-        e?.message ||
-        `Failed to load persisted transaction for submission #${submission}.`,
-    }));
-  } finally {
     setTransactionLoadingBySubmission((prev) => ({
       ...prev,
-      [submission]: false,
+      [submission]: true,
     }));
+
+    setTransactionErrorBySubmission((prev) => ({
+      ...prev,
+      [submission]: "",
+    }));
+
+    setTransactionBySubmission((prev) => {
+      const next = { ...prev };
+      delete next[submission];
+      return next;
+    });
+
+    try {
+      const [transaction, inputResponse] = await Promise.all([
+        onSubmissionTransaction(submission),
+        onSubmissionInputs(submission),
+      ]);
+
+      const inputs = Array.isArray(inputResponse)
+        ? inputResponse
+        : Array.isArray(inputResponse?.inputs)
+          ? inputResponse.inputs
+          : [];
+
+      // Decode the raw persisted Bitcoin transaction returned by the API.
+      const decoded = decodeBitcoinTransaction(transaction.hex);
+
+      // Resolve previous-output scripts from persisted WirePackets,
+      // indexed by the input's previous txid:vout.
+      const prevoutScripts = {};
+
+      for (const entry of packetData?.submissions || []) {
+        for (const packet of entry?.packets || []) {
+          if (
+            packet?.txid &&
+            packet?.vout != null &&
+            packet?.script_pubkey
+          ) {
+            const key =
+              `${String(packet.txid).toLowerCase()}:${Number(packet.vout)}`;
+
+            prevoutScripts[key] = packet.script_pubkey;
+          }
+        }
+      }
+
+      setTransactionBySubmission((prev) => ({
+        ...prev,
+        [submission]: {
+          ...transaction,
+          decoded,
+          inputs,
+          prevoutScripts,
+        },
+      }));
+    } catch (e) {
+      setTransactionErrorBySubmission((prev) => ({
+        ...prev,
+        [submission]:
+          e?.message ||
+          `Failed to load persisted transaction for submission #${submission}.`,
+      }));
+    } finally {
+      setTransactionLoadingBySubmission((prev) => ({
+        ...prev,
+        [submission]: false,
+      }));
+    }
   }
-}
+
+  // Same behavior as before: open the persisted transaction of this
+  // submission and request the signing data for the commitment.
+  function handleSign(submission, commitment) {
+    setSigningSubmission(submission);
+    void loadSubmissionTransaction(submission);
+    runPanel(
+      "signing",
+      () => onSigning(commitment),
+      setSigningData,
+      setSigningError,
+      "signing"
+    );
+  }
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
@@ -1674,7 +1819,7 @@ async function loadSubmissionTransaction(submission) {
           </p>
         </div>
         <span
-          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors duration-300 ${
             running
               ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300"
               : "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-zinc-400"
@@ -1683,150 +1828,163 @@ async function loadSubmissionTransaction(submission) {
           {running ? "Running" : minerStatus ? "Stopped" : "Unknown"}
         </span>
       </div>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-2 md:items-start">
+        <div className={subCard}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold">Event budget</span>
+            <span
+              className={`text-[11px] transition-colors duration-300 ${
+                budget?.configured
+                  ? "text-emerald-700 dark:text-emerald-300"
+                  : "text-zinc-500"
+              }`}
+            >
+              {budget?.configured ? `Persisted (1–${maxEvents})` : "Default (1–1)"}
+            </span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            {[
+              ["min_events", "Min events", 0],
+              ["max_events", "Max events", 1],
+            ].map(([field, label, min]) => (
+              <label key={field} className="text-[11px] text-zinc-500">
+                {label}
+                <input
+                  type="number"
+                  min={min}
+                  step="1"
+                  inputMode="numeric"
+                  value={budget?.[field] ?? "1"}
+                  onChange={(e) => onBudgetChange(network, field, e.target.value)}
+                  className="mt-1 min-h-[2.5rem] w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 outline-none transition-colors duration-200 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-400/30 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 sm:min-h-[2rem]"
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-zinc-500">
+              Target: 1–{maxEvents}
+            </span>
+            <button
+              type="button"
+              className={btnPrimary}
+              disabled={saving}
+              onClick={() => onSaveBudget(network)}
+            >
+              {saving ? (
+                <>
+                  <Spinner />
+                  Saving…
+                </>
+              ) : (
+                "Save budget"
+              )}
+            </button>
+          </div>
+          {budgetMessage && (
+            <p
+              role="status"
+              className={`mt-2 ${
+                budgetMessage.type === "success" ? okText : errText
+              }`}
+            >
+              {budgetMessage.text}
+            </p>
+          )}
+        </div>
+
+        <div className={subCard}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold">BitMiner</span>
+            {minerStatus?.pid != null && (
+              <span className="font-mono text-[11px] text-zinc-500">
+                PID {minerStatus.pid}
+              </span>
+            )}
+          </div>
+
+          <label className="mt-2.5 block text-[11px] font-medium text-zinc-500">
+            Observation flow
+            <select
+              value={observationFlow}
+              disabled={minerBusy || running}
+              onChange={(e) => setObservationFlow(e.target.value)}
+              className="mt-1 min-h-[2.5rem] w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 outline-none transition-colors duration-200 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-400/30 disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 sm:min-h-[2rem]"
+            >
+              <option value="receive">Receive</option>
+              <option value="change">Change</option>
+            </select>
+          </label>
+
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={btnSuccess}
+              disabled={minerBusy || running}
+              onClick={() => onStart(observationFlow)}
+            >
+              {minerBusy ? "Working…" : "Start"}
+            </button>
+
+            <button
+              type="button"
+              className={btnError}
+              disabled={minerBusy || !running}
+              onClick={onStop}
+            >
+              {minerBusy ? "Working…" : "Stop"}
+            </button>
+
+            <button
+              type="button"
+              className={btnNeutral}
+              disabled={minerBusy}
+              onClick={onRefresh}
+            >
+              Refresh
+            </button>
+          </div>
+
+          {minerMessage && (
+            <p
+              role="status"
+              className={`mt-2 ${
+                /fail|error|unable|invalid/i.test(minerMessage)
+                  ? errText
+                  : okText
+              }`}
+            >
+              {minerMessage}
+            </p>
+          )}
+
+          {minerStatus?.error && !running && (
+            <p className={`mt-1.5 whitespace-pre-wrap ${errText}`}>
+              {minerStatus.error}
+            </p>
+          )}
+
+          {minerStatus && (
+            <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500">
+              <div>
+                State: {running ? "running" : "stopped"} · Activation:{" "}
+                {minerStatus.activation ?? activeClip?.activation?.id}
+              </div>
+              <div className="truncate font-mono" title={minerStatus.log_path}>
+                Log: {minerStatus.log_path || "—"}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className={`mt-3 ${subCard}`}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold">Event budget</span>
-          <span
-            className={`text-[11px] ${
-              budget?.configured
-                ? "text-emerald-700 dark:text-emerald-300"
-                : "text-zinc-500"
-            }`}
-          >
-            {budget?.configured ? `Persisted (1–${maxEvents})` : "Default (1–1)"}
-          </span>
-        </div>
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          {[
-            ["min_events", "Min events", 0],
-            ["max_events", "Max events", 1],
-          ].map(([field, label, min]) => (
-            <label key={field} className="text-[11px] text-zinc-500">
-              {label}
-              <input
-                type="number"
-                min={min}
-                step="1"
-                inputMode="numeric"
-                value={budget?.[field] ?? "1"}
-                onChange={(e) => onBudgetChange(network, field, e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-              />
-            </label>
-          ))}
-        </div>
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-zinc-500">
-            Target: 1–{maxEvents}
-          </span>
-          <button
-            type="button"
-            className={btnPrimary}
-            disabled={saving}
-            onClick={() => onSaveBudget(network)}
-          >
-            {saving ? "Saving…" : "Save budget"}
-          </button>
-        </div>
-        {budgetMessage && (
-          <p
-            role="status"
-            className={`mt-2 ${
-              budgetMessage.type === "success" ? okText : errText
-            }`}
-          >
-            {budgetMessage.text}
-          </p>
-        )}
-      </div>
-     <div className={`mt-3 ${subCard}`}>
-  <div className="flex items-center justify-between gap-2">
-    <span className="text-xs font-semibold">BitMiner</span>
-    {minerStatus?.pid != null && (
-      <span className="font-mono text-[11px] text-zinc-500">
-        PID {minerStatus.pid}
-      </span>
-    )}
-  </div>
-
-  <label className="mt-2.5 block text-[11px] font-medium text-zinc-500">
-    Observation flow
-    <select
-      value={observationFlow}
-      disabled={minerBusy || running}
-      onChange={(e) => setObservationFlow(e.target.value)}
-      className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-    >
-      <option value="receive">Receive</option>
-      <option value="change">Change</option>
-    </select>
-  </label>
-
-  <div className="mt-2.5 flex flex-wrap gap-2">
-    <button
-      type="button"
-      className={btnSuccess}
-      disabled={minerBusy || running}
-      onClick={() => onStart(observationFlow)}
-    >
-      {minerBusy ? "Working…" : "Start"}
-    </button>
-
-    <button
-      type="button"
-      className={btnError}
-      disabled={minerBusy || !running}
-      onClick={onStop}
-    >
-      {minerBusy ? "Working…" : "Stop"}
-    </button>
-
-    <button
-      type="button"
-      className={btnNeutral}
-      disabled={minerBusy}
-      onClick={onRefresh}
-    >
-      Refresh
-    </button>
-  </div>
-
-  {minerMessage && (
-    <p
-      role="status"
-      className={`mt-2 ${
-        /fail|error|unable|invalid/i.test(minerMessage)
-          ? errText
-          : okText
-      }`}
-    >
-      {minerMessage}
-    </p>
-  )}
-
-  {minerStatus?.error && !running && (
-    <p className={`mt-1.5 whitespace-pre-wrap ${errText}`}>
-      {minerStatus.error}
-    </p>
-  )}
-
-  {minerStatus && (
-    <div className="mt-2 space-y-0.5 text-[11px] text-zinc-500">
-      <div>
-        State: {running ? "running" : "stopped"} · Activation:{" "}
-        {minerStatus.activation ?? activeClip?.activation?.id}
-      </div>
-      <div className="truncate font-mono" title={minerStatus.log_path}>
-        Log: {minerStatus.log_path || "—"}
-      </div>
-    </div>
-  )}
-</div>
-      <div className={`mt-3 ${subCard}`}>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold">Observation & payloads</span>
           {panelBusy && (
-            <span className="text-[11px] text-zinc-500">
+            <span className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+              <Spinner />
               Loading {panelBusy}…
             </span>
           )}
@@ -1879,74 +2037,30 @@ async function loadSubmissionTransaction(submission) {
           >
             Payload board
           </button>
-         {submissionCommitments.map(
-  ({ submission, commitment, unit }) => (
-    <button
-      key={`${submission}-${commitment}`}
-      type="button"
-      className={`${btnNeutral} font-mono`}
-      disabled={!!panelBusy}
-      onClick={() => {
-        // Open the persisted transaction belonging to this submission.
-        void loadSubmissionTransaction(submission);
-
-        // Preserve the existing signing-data request.
-        runPanel(
-          "signing",
-          () => onSigning(commitment),
-          setSigningData,
-          setSigningError,
-          "signing"
-        );
-      }}
-    >
-      Sign U{unit} · S{submission} · {commitment.slice(0, 8)}
-    </button>
-  )
-   )}
         </div>
         <JsonPanel title="Observation log" value={logData} error={logError} />
-       <WirePacketsPanel
-  data={packetData}
-  error={packetError}
-  maxEvents={maxEvents}
-  inputsBySubmission={inputsBySubmission}
-  inputsLoadingBySubmission={inputsLoadingBySubmission}
-  inputsErrorBySubmission={inputsErrorBySubmission}
-  onLoadSubmissionInputs={loadSubmissionInputs}
-  psbtBySubmission={psbtBySubmission}
-  psbtLoadingBySubmission={psbtLoadingBySubmission}
-  psbtErrorBySubmission={psbtErrorBySubmission}
-  onLoadSubmissionPsbt={loadSubmissionPsbt}
-/>
-
-{Array.from(
-  new Set([
-    ...Object.keys(transactionBySubmission),
-    ...Object.keys(transactionLoadingBySubmission),
-    ...Object.keys(transactionErrorBySubmission),
-  ])
-)
-  .sort((a, b) => Number(a) - Number(b))
-  .map((submissionKey) => {
-    const submission = Number(submissionKey);
-
-    return (
-      <SubmissionTransactionPanel
-        key={`persisted-transaction-${submission}`}
-        submission={submission}
-        data={transactionBySubmission[submission]}
-        loading={Boolean(transactionLoadingBySubmission[submission])}
-        error={transactionErrorBySubmission[submission] || ""}
-      />
-    );
-  })}
-
-<JsonPanel
-  title="Signing data"
-  value={signingData}
-  error={signingError}
-/>
+        <WirePacketsPanel
+          data={packetData}
+          error={packetError}
+          maxEvents={maxEvents}
+          inputsBySubmission={inputsBySubmission}
+          inputsLoadingBySubmission={inputsLoadingBySubmission}
+          inputsErrorBySubmission={inputsErrorBySubmission}
+          onLoadSubmissionInputs={loadSubmissionInputs}
+          psbtBySubmission={psbtBySubmission}
+          psbtLoadingBySubmission={psbtLoadingBySubmission}
+          psbtErrorBySubmission={psbtErrorBySubmission}
+          onLoadSubmissionPsbt={loadSubmissionPsbt}
+          transactionBySubmission={transactionBySubmission}
+          transactionLoadingBySubmission={transactionLoadingBySubmission}
+          transactionErrorBySubmission={transactionErrorBySubmission}
+          submissionCommitments={submissionCommitments}
+          onSign={handleSign}
+          panelBusy={panelBusy}
+          signingSubmission={signingSubmission}
+          signingData={signingData}
+          signingError={signingError}
+        />
         <JsonPanel
           title="Network payload board"
           value={boardData}
@@ -1957,6 +2071,10 @@ async function loadSubmissionTransaction(submission) {
     </article>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 export default function Home() {
   const [substrates, setSubstrates] = useState([]);
@@ -2212,7 +2330,7 @@ export default function Home() {
   );
 
   const minerAction = useCallback(
-  async (network, action, flow = "receive") => {
+    async (network, action, flow = "receive") => {
       if (!activeClip) return;
       const name = activeClip.substrate.name;
       const activation = activeClip.activation.id;
@@ -2220,11 +2338,11 @@ export default function Home() {
       setMinerBusy((prev) => ({ ...prev, [key]: true }));
       try {
         const result = await req(
-  action === "start"
-    ? ROUTES.minerStart({ name, activation, network })
-    : ROUTES.minerStop({ name, activation, network }),
-  action === "start" ? { flow } : undefined
-);
+          action === "start"
+            ? ROUTES.minerStart({ name, activation, network })
+            : ROUTES.minerStop({ name, activation, network }),
+          action === "start" ? { flow } : undefined
+        );
         setMinerMessages((prev) => ({
           ...prev,
           [key]:
@@ -2261,16 +2379,16 @@ export default function Home() {
           ROUTES.submissionPsbt({ ...args, submission: extra })
         );
       }
-      
+
       if (kind === "transaction") {
-   return reqBytes(
-    ROUTES.submissionTransaction({
-      ...args,
-      submission: extra,
-    })
-    );
-  }
-      
+        return reqBytes(
+          ROUTES.submissionTransaction({
+            ...args,
+            submission: extra,
+          })
+        );
+      }
+
       if (kind === "signing") {
         return req(ROUTES.signing({ ...args, commitment: extra }));
       }
@@ -2301,18 +2419,21 @@ export default function Home() {
     }
   }, [activeClip]);
 
+  const selectClass =
+    "min-h-[2.5rem] rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 outline-none transition-colors duration-200 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-400/30 disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 sm:min-h-[2.25rem]";
+
   return (
-    <main className="min-h-screen bg-zinc-50 px-3 py-5 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-6 sm:py-7">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+    <main className="min-h-screen bg-zinc-50 px-3 py-5 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 lg:gap-5">
         <header className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Event Store</h1>
-            <p className="text-xs text-zinc-500">
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Event Store</h1>
+            <p className="text-xs text-zinc-500 sm:text-sm">
               Activations, budgets, BitMiner controls, and persisted submissions.
             </p>
           </div>
           {activeClip && (
-            <div className="rounded-lg border border-zinc-200 bg-white px-3 py-1 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs shadow-sm shadow-zinc-900/[0.03] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-none">
               <span className="font-mono">{activeClip.substrate.name}</span>
               <span className="mx-1.5 text-zinc-400">/</span>
               <span className="font-medium tabular-nums">
@@ -2329,7 +2450,7 @@ export default function Home() {
                 value={activeClip?.substrate?.name || ""}
                 disabled={loadingSubstrates}
                 onChange={(e) => selectSubstrate(e.target.value)}
-                className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                className={selectClass}
               >
                 <option value="">
                   {loadingSubstrates ? "Loading…" : "Select substrate"}
@@ -2352,7 +2473,7 @@ export default function Home() {
                   !activations.length
                 }
                 onChange={(e) => selectActivation(e.target.value)}
-                className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                className={selectClass}
               >
                 <option value="">
                   {loadingEvents
@@ -2370,7 +2491,8 @@ export default function Home() {
             </label>
           </div>
           {(loadingSubstrates || loadingEvents || loadingNetworks) && (
-            <p className="mt-2.5 text-xs text-zinc-500">
+            <p className="mt-2.5 flex items-center gap-2 text-xs text-zinc-500">
+              <Spinner />
               Syncing state from API…
             </p>
           )}
@@ -2391,7 +2513,14 @@ export default function Home() {
                 disabled={activationBoardBusy}
                 onClick={loadActivationBoard}
               >
-                {activationBoardBusy ? "Loading…" : "Payload board"}
+                {activationBoardBusy ? (
+                  <>
+                    <Spinner />
+                    Loading…
+                  </>
+                ) : (
+                  "Payload board"
+                )}
               </button>
             </div>
             <EventMetrics event={activeClip.event} />
@@ -2411,7 +2540,7 @@ export default function Home() {
               </p>
             </div>
             {activeNetworks.length ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:gap-5">
                 {activeNetworks.map((network) => {
                   const key = `${activeClip.substrate.name}:${activeClip.activation.id}:${network}`;
                   return (
@@ -2444,24 +2573,24 @@ export default function Home() {
                       onLog={() => fetchPanel(network, "log")}
                       onPackets={() => fetchPanel(network, "packets")}
                       onSubmissionInputs={(submission) =>
-                       fetchPanel(network, "inputs", submission)
+                        fetchPanel(network, "inputs", submission)
                       }
                       onSubmissionPsbt={(submission) =>
-                     fetchPanel(network, "psbt", submission)
-                     }
-                     onSubmissionTransaction={(submission) =>
-                     fetchPanel(network, "transaction", submission)
-                     }
-                     onSigning={(commitment) =>
-                     fetchPanel(network, "signing", commitment)
-                     }
+                        fetchPanel(network, "psbt", submission)
+                      }
+                      onSubmissionTransaction={(submission) =>
+                        fetchPanel(network, "transaction", submission)
+                      }
+                      onSigning={(commitment) =>
+                        fetchPanel(network, "signing", commitment)
+                      }
                       onNetworkBoard={() => fetchPanel(network, "board")}
                     />
                   );
                 })}
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-xs text-zinc-500 dark:border-zinc-800">
+              <div className="rounded-2xl border border-dashed border-zinc-300 p-4 text-xs text-zinc-500 dark:border-zinc-800">
                 No networks registered for this activation.
               </div>
             )}
