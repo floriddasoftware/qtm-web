@@ -57,10 +57,11 @@ const ROUTES = {
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/transaction`,
   ],
 
-  signing: ({ name, activation, network, commitment }) => [
-    "GET",
-    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(commitment)}/signing`,
-  ],
+  signing: ({ name, activation, network, submission }) => [
+  "GET",
+  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(submission)}/signing`,
+],
+
   networkBoard: ({ name, activation, network }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/payload-board`,
@@ -1099,10 +1100,9 @@ function WirePacketsPanel({
   transactionBySubmission,
   transactionLoadingBySubmission,
   transactionErrorBySubmission,
-  submissionCommitments,
   panelBusy,
   onLoadSubmissionTransaction,
-  onSignCommitment,
+  onSignSubmission,
 }) {
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
@@ -1382,31 +1382,33 @@ function WirePacketsPanel({
                   </div>
                 )}
                 {persisted && hasSubmissionId && (
-                  <div className="mt-2.5 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800/80">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        className={btnCompactAction}
-                        disabled={subPsbtLoading}
-                        onClick={() =>
-                          onLoadSubmissionPsbt(submission, packets)
-                        }
-                      >
-                        {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
-                      </button>
-                      {submissionCommitment && (
-                        <button
-                          type="button"
-                          className={btnSign}
-                          disabled={!!panelBusy}
-                          onClick={() => {
-                            void onLoadSubmissionTransaction(submission);
-                            onSignCommitment(submissionCommitment);
-                          }}
-                        >
-                          Sign
-                        </button>
-                      )}
+  <div className="mt-2.5 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800/80">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        className={btnCompactAction}
+        disabled={subPsbtLoading}
+        onClick={() =>
+          onLoadSubmissionPsbt(submission, packets)
+        }
+      >
+        {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
+      </button>
+
+      <button
+        type="button"
+        className={btnSign}
+        disabled={!!panelBusy}
+        onClick={() => {
+          void onLoadSubmissionTransaction(submission);
+          onSignSubmission(submission);
+        }}
+      >
+        Sign
+      </button>
+    </div>
+  </div>
+)}
                     </div>
                     <SubmissionPsbtPanel
                       data={subPsbt}
@@ -1715,18 +1717,18 @@ function NetworkCard(props) {
     }
   }
 
-  const handleSignCommitment = useCallback(
-    (commitment) => {
-      runPanel(
-        "signing",
-        () => onSigning(commitment),
-        setSigningData,
-        setSigningError,
-        "signing"
-      );
-    },
-    [onSigning]
-  );
+  const handleSignSubmission = useCallback(
+  (submission) => {
+    runPanel(
+      "signing",
+      () => onSigning(submission),
+      setSigningData,
+      setSigningError,
+      "signing"
+    );
+  },
+  [onSigning]
+);
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
@@ -1971,10 +1973,9 @@ function NetworkCard(props) {
           transactionBySubmission={transactionBySubmission}
           transactionLoadingBySubmission={transactionLoadingBySubmission}
           transactionErrorBySubmission={transactionErrorBySubmission}
-          submissionCommitments={submissionCommitments}
           panelBusy={panelBusy}
           onLoadSubmissionTransaction={loadSubmissionTransaction}
-          onSignCommitment={handleSignCommitment}
+          onSignSubmission={handleSignSubmission}
         />
 
         <JsonPanel
@@ -2307,7 +2308,7 @@ export default function Home() {
       }
 
       if (kind === "signing") {
-        return req(ROUTES.signing({ ...args, commitment: extra }));
+      return req(ROUTES.signing({ ...args, submission: extra }));
       }
       if (kind === "board") return req(ROUTES.networkBoard(args));
       return null;
@@ -2489,9 +2490,9 @@ export default function Home() {
                       onSubmissionTransaction={(submission) =>
                         fetchPanel(network, "transaction", submission)
                       }
-                      onSigning={(commitment) =>
-                        fetchPanel(network, "signing", commitment)
-                      }
+                      onSigning={(submission) =>
+                       fetchPanel(network, "signing", submission)
+                       }
                       onNetworkBoard={() => fetchPanel(network, "board")}
                     />
                   );
