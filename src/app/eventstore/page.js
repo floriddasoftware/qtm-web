@@ -58,9 +58,9 @@ const ROUTES = {
   ],
 
   signing: ({ name, activation, network, submission }) => [
-  "GET",
-  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(submission)}/signing`,
-],
+    "GET",
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(submission)}/signing`,
+  ],
 
   networkBoard: ({ name, activation, network }) => [
     "GET",
@@ -1105,7 +1105,7 @@ function WirePacketsPanel({
   onSignSubmission,
 }) {
   if (!data && !error) return null;
-  if (error) return <JsonPanel title="WirePackets" error={error} />;
+  if (error) return <JsonPanel error="{error}" title="WirePackets"/>;
   const entries = Array.isArray(data?.submissions) ? data.submissions : [];
   const budgetMax = parseMaxEvents(
     data?.budget ?? { max_events: maxEvents }
@@ -1260,13 +1260,6 @@ function WirePacketsPanel({
             const subTransactionError = hasSubmissionId
               ? transactionErrorBySubmission?.[submission] || ""
               : "";
-            const ownedCommitments = hasSubmissionId
-              ? (Array.isArray(submissionCommitments)
-                  ? submissionCommitments
-                  : []
-                ).filter((item) => item.submission === submission)
-              : [];
-            const submissionCommitment = ownedCommitments[0]?.commitment || "";
 
             return (
               <div
@@ -1382,53 +1375,37 @@ function WirePacketsPanel({
                   </div>
                 )}
                 {persisted && hasSubmissionId && (
-  <div className="mt-2.5 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800/80">
-    <div className="flex flex-wrap items-center gap-1.5">
-      <button
-        type="button"
-        className={btnCompactAction}
-        disabled={subPsbtLoading}
-        onClick={() =>
-          onLoadSubmissionPsbt(submission, packets)
-        }
-      >
-        {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
-      </button>
+                  <>
+                    <div className="mt-2.5 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800/80">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          className={btnCompactAction}
+                          disabled={subPsbtLoading}
+                          onClick={() =>
+                            onLoadSubmissionPsbt(submission, packets)
+                          }
+                        >
+                          {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
+                        </button>
 
-      <button
-        type="button"
-        className={btnSign}
-        disabled={!!panelBusy}
-        onClick={() => {
-          void onLoadSubmissionTransaction(submission);
-          onSignSubmission(submission);
-        }}
-      >
-        Sign
-      </button>
-    </div>
-  </div>
-)}
+                        <button
+                          type="button"
+                          className={btnSign}
+                          disabled={!!panelBusy}
+                          onClick={() => {
+                            void onLoadSubmissionTransaction(submission);
+                            onSignSubmission(submission);
+                          }}
+                        >
+                          Sign
+                        </button>
+                      </div>
                     </div>
-                    <SubmissionPsbtPanel
-                      data={subPsbt}
-                      inputs={subPsbt?.inputs}
-                      packets={subPsbt?.packets}
-                      loading={subPsbtLoading}
-                      error={subPsbtError}
-                    />
-                    <SubmissionTransactionPanel
-                      submission={submission}
-                      data={subTransaction}
-                      loading={subTransactionLoading}
-                      error={subTransactionError}
-                    />
-                    <SubmissionInputsPanel
-                      items={subInputs}
-                      loading={subInputsLoading}
-                      error={subInputsError}
-                    />
-                  </div>
+                    <SubmissionPsbtPanel data="{subPsbt}" error="{subPsbtError}" inputs="{subPsbt?.inputs}" loading="{subPsbtLoading}" packets="{subPsbt?.packets}"/>
+                    <SubmissionTransactionPanel data="{subTransaction}" error="{subTransactionError}" loading="{subTransactionLoading}" submission="{submission}"/>
+                    <SubmissionInputsPanel error="{subInputsError}" items="{subInputs}" loading="{subInputsLoading}"/>
+                  </>
                 )}
               </div>
             );
@@ -1512,29 +1489,6 @@ function NetworkCard(props) {
   const [boardData, setBoardData] = useState(null);
   const [boardError, setBoardError] = useState("");
   const [panelBusy, setPanelBusy] = useState("");
-
-  const submissionCommitments = useMemo(
-    () =>
-      (packetData?.submissions || [])
-        .filter(
-          (entry) =>
-            Number(entry?.unit) > 0 &&
-            entry?.persisted === true &&
-            Number(entry?.submission) > 0
-        )
-        .flatMap((entry) => {
-          const submission = Number(entry.submission);
-
-          return (Array.isArray(entry?.packets) ? entry.packets : [])
-            .filter((packet) => packet?.commitment)
-            .map((packet) => ({
-              submission,
-              commitment: packet.commitment,
-              unit: Number(entry.unit),
-            }));
-        }),
-    [packetData]
-  );
 
   async function runPanel(key, fn, setValue, setError, label) {
     setPanelBusy(key);
@@ -1718,17 +1672,17 @@ function NetworkCard(props) {
   }
 
   const handleSignSubmission = useCallback(
-  (submission) => {
-    runPanel(
-      "signing",
-      () => onSigning(submission),
-      setSigningData,
-      setSigningError,
-      "signing"
-    );
-  },
-  [onSigning]
-);
+    (submission) => {
+      runPanel(
+        "signing",
+        () => onSigning(submission),
+        setSigningData,
+        setSigningError,
+        "signing"
+      );
+    },
+    [onSigning]
+  );
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
@@ -1957,39 +1911,13 @@ function NetworkCard(props) {
             Payload board
           </button>
         </div>
-        <JsonPanel title="Observation log" value={logData} error={logError} />
-        <WirePacketsPanel
-          data={packetData}
-          error={packetError}
-          maxEvents={maxEvents}
-          inputsBySubmission={inputsBySubmission}
-          inputsLoadingBySubmission={inputsLoadingBySubmission}
-          inputsErrorBySubmission={inputsErrorBySubmission}
-          onLoadSubmissionInputs={loadSubmissionInputs}
-          psbtBySubmission={psbtBySubmission}
-          psbtLoadingBySubmission={psbtLoadingBySubmission}
-          psbtErrorBySubmission={psbtErrorBySubmission}
-          onLoadSubmissionPsbt={loadSubmissionPsbt}
-          transactionBySubmission={transactionBySubmission}
-          transactionLoadingBySubmission={transactionLoadingBySubmission}
-          transactionErrorBySubmission={transactionErrorBySubmission}
-          panelBusy={panelBusy}
-          onLoadSubmissionTransaction={loadSubmissionTransaction}
-          onSignSubmission={handleSignSubmission}
-        />
+        <JsonPanel error="{logError}" title="Observation log" value="{logData}"/>
+        <WirePacketsPanel data="{packetData}" error="{packetError}" inputsBySubmission="{inputsBySubmission}" inputsErrorBySubmission="{inputsErrorBySubmission}" inputsLoadingBySubmission="{inputsLoadingBySubmission}" maxEvents="{maxEvents}" onLoadSubmissionInputs="{loadSubmissionInputs}" onLoadSubmissionPsbt="{loadSubmissionPsbt}" onLoadSubmissionTransaction="{loadSubmissionTransaction}" onSignSubmission="{handleSignSubmission}" panelBusy="{panelBusy}" psbtBySubmission="{psbtBySubmission}" psbtErrorBySubmission="{psbtErrorBySubmission}" psbtLoadingBySubmission="{psbtLoadingBySubmission}" transactionBySubmission="{transactionBySubmission}" transactionErrorBySubmission="{transactionErrorBySubmission}" transactionLoadingBySubmission="{transactionLoadingBySubmission}"/>
 
-        <JsonPanel
-          title="Signing data"
-          value={signingData}
-          error={signingError}
-        />
-        <JsonPanel
-          title="Network payload board"
-          value={boardData}
-          error={boardError}
-        />
+        <JsonPanel error="{signingError}" title="Signing data" value="{signingData}"/>
+        <JsonPanel error="{boardError}" title="Network payload board" value="{boardData}"/>
       </div>
-      <EventMetrics event={activeClip?.event} />
+      <EventMetrics event="{activeClip?.event}"/>
     </article>
   );
 }
@@ -2308,7 +2236,7 @@ export default function Home() {
       }
 
       if (kind === "signing") {
-      return req(ROUTES.signing({ ...args, submission: extra }));
+        return req(ROUTES.signing({ ...args, submission: extra }));
       }
       if (kind === "board") return req(ROUTES.networkBoard(args));
       return null;
@@ -2432,12 +2360,8 @@ export default function Home() {
                 {activationBoardBusy ? "Loading…" : "Payload board"}
               </button>
             </div>
-            <EventMetrics event={activeClip.event} />
-            <JsonPanel
-              title="Activation payload board"
-              value={activationBoard}
-              error={activationBoardError}
-            />
+            <EventMetrics event="{activeClip.event}"/>
+            <JsonPanel error="{activationBoardError}" title="Activation payload board" value="{activationBoard}"/>
           </section>
         )}
         {activeClip && !loadingNetworks && (
@@ -2453,19 +2377,7 @@ export default function Home() {
                 {activeNetworks.map((network) => {
                   const key = `${activeClip.substrate.name}:${activeClip.activation.id}:${network}`;
                   return (
-                    <NetworkCard
-                      key={key}
-                      network={network}
-                      activeClip={activeClip}
-                      budget={budgets[network]}
-                      onBudgetChange={updateBudget}
-                      onSaveBudget={saveBudget}
-                      saving={Boolean(budgetSaving[network])}
-                      budgetMessage={budgetMessages[network]}
-                      minerStatus={minerStatuses[key]}
-                      minerBusy={Boolean(minerBusy[key])}
-                      minerMessage={minerMessages[key]}
-                      onStart={(flow) => minerAction(network, "start", flow)}
+                    <NetworkCard activeClip="{activeClip}" budget="{budgets[network]}" budgetMessage="{budgetMessages[network]}" key="{key}" minerBusy="{Boolean(minerBusy[key])}" minerMessage="{minerMessages[key]}" minerStatus="{minerStatuses[key]}" network="{network}" onBudgetChange="{updateBudget}" onSaveBudget="{saveBudget}" onStart="{(flow)" saving="{Boolean(budgetSaving[network])}"> minerAction(network, "start", flow)}
                       onStop={() => minerAction(network, "stop")}
                       onRefresh={() =>
                         refreshStatus(
@@ -2491,8 +2403,8 @@ export default function Home() {
                         fetchPanel(network, "transaction", submission)
                       }
                       onSigning={(submission) =>
-                       fetchPanel(network, "signing", submission)
-                       }
+                        fetchPanel(network, "signing", submission)
+                      }
                       onNetworkBoard={() => fetchPanel(network, "board")}
                     />
                   );
