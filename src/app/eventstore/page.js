@@ -1105,7 +1105,7 @@ function WirePacketsPanel({
   onSignSubmission,
 }) {
   if (!data && !error) return null;
-  if (error) return <JsonPanel error="{error}" title="WirePackets"/>;
+  if (error) return <JsonPanel title="WirePackets" error={error} />;
   const entries = Array.isArray(data?.submissions) ? data.submissions : [];
   const budgetMax = parseMaxEvents(
     data?.budget ?? { max_events: maxEvents }
@@ -1402,9 +1402,24 @@ function WirePacketsPanel({
                         </button>
                       </div>
                     </div>
-                    <SubmissionPsbtPanel data="{subPsbt}" error="{subPsbtError}" inputs="{subPsbt?.inputs}" loading="{subPsbtLoading}" packets="{subPsbt?.packets}"/>
-                    <SubmissionTransactionPanel data="{subTransaction}" error="{subTransactionError}" loading="{subTransactionLoading}" submission="{submission}"/>
-                    <SubmissionInputsPanel error="{subInputsError}" items="{subInputs}" loading="{subInputsLoading}"/>
+                    <SubmissionPsbtPanel
+                      data={subPsbt}
+                      inputs={subPsbt?.inputs}
+                      packets={subPsbt?.packets}
+                      loading={subPsbtLoading}
+                      error={subPsbtError}
+                    />
+                    <SubmissionTransactionPanel
+                      submission={submission}
+                      data={subTransaction}
+                      loading={subTransactionLoading}
+                      error={subTransactionError}
+                    />
+                    <SubmissionInputsPanel
+                      items={subInputs}
+                      loading={subInputsLoading}
+                      error={subInputsError}
+                    />
                   </>
                 )}
               </div>
@@ -1911,13 +1926,39 @@ function NetworkCard(props) {
             Payload board
           </button>
         </div>
-        <JsonPanel error="{logError}" title="Observation log" value="{logData}"/>
-        <WirePacketsPanel data="{packetData}" error="{packetError}" inputsBySubmission="{inputsBySubmission}" inputsErrorBySubmission="{inputsErrorBySubmission}" inputsLoadingBySubmission="{inputsLoadingBySubmission}" maxEvents="{maxEvents}" onLoadSubmissionInputs="{loadSubmissionInputs}" onLoadSubmissionPsbt="{loadSubmissionPsbt}" onLoadSubmissionTransaction="{loadSubmissionTransaction}" onSignSubmission="{handleSignSubmission}" panelBusy="{panelBusy}" psbtBySubmission="{psbtBySubmission}" psbtErrorBySubmission="{psbtErrorBySubmission}" psbtLoadingBySubmission="{psbtLoadingBySubmission}" transactionBySubmission="{transactionBySubmission}" transactionErrorBySubmission="{transactionErrorBySubmission}" transactionLoadingBySubmission="{transactionLoadingBySubmission}"/>
+        <JsonPanel title="Observation log" value={logData} error={logError} />
+        <WirePacketsPanel
+          data={packetData}
+          error={packetError}
+          maxEvents={maxEvents}
+          inputsBySubmission={inputsBySubmission}
+          inputsLoadingBySubmission={inputsLoadingBySubmission}
+          inputsErrorBySubmission={inputsErrorBySubmission}
+          onLoadSubmissionInputs={loadSubmissionInputs}
+          psbtBySubmission={psbtBySubmission}
+          psbtLoadingBySubmission={psbtLoadingBySubmission}
+          psbtErrorBySubmission={psbtErrorBySubmission}
+          onLoadSubmissionPsbt={loadSubmissionPsbt}
+          transactionBySubmission={transactionBySubmission}
+          transactionLoadingBySubmission={transactionLoadingBySubmission}
+          transactionErrorBySubmission={transactionErrorBySubmission}
+          panelBusy={panelBusy}
+          onLoadSubmissionTransaction={loadSubmissionTransaction}
+          onSignSubmission={handleSignSubmission}
+        />
 
-        <JsonPanel error="{signingError}" title="Signing data" value="{signingData}"/>
-        <JsonPanel error="{boardError}" title="Network payload board" value="{boardData}"/>
+        <JsonPanel
+          title="Signing data"
+          value={signingData}
+          error={signingError}
+        />
+        <JsonPanel
+          title="Network payload board"
+          value={boardData}
+          error={boardError}
+        />
       </div>
-      <EventMetrics event="{activeClip?.event}"/>
+      <EventMetrics event={activeClip?.event} />
     </article>
   );
 }
@@ -2360,8 +2401,12 @@ export default function Home() {
                 {activationBoardBusy ? "Loading…" : "Payload board"}
               </button>
             </div>
-            <EventMetrics event="{activeClip.event}"/>
-            <JsonPanel error="{activationBoardError}" title="Activation payload board" value="{activationBoard}"/>
+            <EventMetrics event={activeClip.event} />
+            <JsonPanel
+              title="Activation payload board"
+              value={activationBoard}
+              error={activationBoardError}
+            />
           </section>
         )}
         {activeClip && !loadingNetworks && (
@@ -2377,7 +2422,19 @@ export default function Home() {
                 {activeNetworks.map((network) => {
                   const key = `${activeClip.substrate.name}:${activeClip.activation.id}:${network}`;
                   return (
-                    <NetworkCard activeClip="{activeClip}" budget="{budgets[network]}" budgetMessage="{budgetMessages[network]}" key="{key}" minerBusy="{Boolean(minerBusy[key])}" minerMessage="{minerMessages[key]}" minerStatus="{minerStatuses[key]}" network="{network}" onBudgetChange="{updateBudget}" onSaveBudget="{saveBudget}" onStart="{(flow)" saving="{Boolean(budgetSaving[network])}"> minerAction(network, "start", flow)}
+                    <NetworkCard
+                      key={key}
+                      network={network}
+                      activeClip={activeClip}
+                      budget={budgets[network]}
+                      onBudgetChange={updateBudget}
+                      onSaveBudget={saveBudget}
+                      saving={Boolean(budgetSaving[network])}
+                      budgetMessage={budgetMessages[network]}
+                      minerStatus={minerStatuses[key]}
+                      minerBusy={Boolean(minerBusy[key])}
+                      minerMessage={minerMessages[key]}
+                      onStart={(flow) => minerAction(network, "start", flow)}
                       onStop={() => minerAction(network, "stop")}
                       onRefresh={() =>
                         refreshStatus(
