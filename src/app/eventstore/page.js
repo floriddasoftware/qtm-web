@@ -667,7 +667,7 @@ async function hash160Hex(publicKeyHex) {
   return ripemd160(new Uint8Array(sha256));
 }
 
-function JsonPanel({ title, value, error }) {
+function JsonPanel({ title, value, error, openByDefault = false }) {
   const [copied, setCopied] = useState(false);
 
   if (value == null && !error) return null;
@@ -688,7 +688,7 @@ function JsonPanel({ title, value, error }) {
   }
 
   return (
-    <details className={`mt-2 min-w-0 ${subCard}`}>
+    <details open={openByDefault} className={`mt-2 min-w-0 ${subCard}`}>
       <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
           {title}
@@ -1113,11 +1113,11 @@ function SubmissionTransactionPanel({
                             <td className="px-2 py-1.5 tabular-nums">
                               {output.index}
                             </td>
-                            <td className="px-2 py-1.5 font-mono tabular-nums">
+                            <td className="px-2 py-1.5 font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                               {output.value_sat.toLocaleString()}
                             </td>
                             <td className="max-w-[20rem] px-2 py-1.5">
-                              <div className="break-all font-mono text-[11px]">
+                              <div className="break-all font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
                                 {output.script_pubkey || "—"}
                               </div>
                             </td>
@@ -1657,7 +1657,7 @@ function WirePacketsPanel({
                             onLoadSubmissionPsbt(submission, packets)
                           }
                         >
-                          {subPsbtLoading ? "Loading PSBT…" : "View PSBT"}
+                          {subPsbtLoading ? "Loading PSBT…" : "Transaction"}
                         </button>
 
                         <button
@@ -1760,6 +1760,7 @@ function NetworkCard(props) {
 
   const [logData, setLogData] = useState(null);
   const [logError, setLogError] = useState("");
+  const [logOpen, setLogOpen] = useState(false);
   const [packetData, setPacketData] = useState(null);
   const [packetError, setPacketError] = useState("");
   const [inputsBySubmission, setInputsBySubmission] = useState({});
@@ -1800,6 +1801,7 @@ function NetworkCard(props) {
   const handleStopMiner = useCallback(async () => {
     setLogData(null);
     setLogError("");
+    setLogOpen(false);
     await onStop();
   }, [onStop]);
 
@@ -2155,11 +2157,12 @@ function NetworkCard(props) {
             type="button"
             className={btnNeutral}
             disabled={!!panelBusy}
-            onClick={() =>
-              runPanel("log", onLog, setLogData, setLogError, "log")
-            }
+            onClick={async () => {
+              setLogOpen(true);
+              await runPanel("log", onLog, setLogData, setLogError, "log");
+            }}
           >
-            Log
+            Logs
           </button>
           <button
             type="button"
@@ -2200,7 +2203,14 @@ function NetworkCard(props) {
           </button>
         </div>
 
-        <JsonPanel title="Observation log" value={logData} error={logError} />
+        {logOpen && (
+          <JsonPanel
+            title="Observation log"
+            value={logData}
+            error={logError}
+            openByDefault
+          />
+        )}
         <WirePacketsPanel
           data={packetData}
           error={packetError}
