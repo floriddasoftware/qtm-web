@@ -1723,6 +1723,12 @@ function NetworkCard(props) {
     }
   }
 
+  const handleStopMiner = useCallback(async () => {
+    setLogData(null);
+    setLogError("");
+    await onStop();
+  }, [onStop]);
+
   async function loadSubmissionInputs(submissionIds) {
     if (!Array.isArray(submissionIds) || !submissionIds.length) return;
     setPanelBusy("inputs");
@@ -2014,7 +2020,7 @@ function NetworkCard(props) {
             type="button"
             className={btnError}
             disabled={minerBusy || !running}
-            onClick={onStop}
+            onClick={handleStopMiner}
           >
             {minerBusy ? "Working…" : "Stop"}
           </button>
@@ -2426,18 +2432,22 @@ export default function Home() {
       const key = `${name}:${activation}:${network}`;
       setMinerBusy((prev) => ({ ...prev, [key]: true }));
       try {
-        const result = await req(
+        await req(
           action === "start"
             ? ROUTES.minerStart({ name, activation, network })
             : ROUTES.minerStop({ name, activation, network }),
           action === "start" ? { flow } : undefined
         );
-        setMinerMessages((prev) => ({
-          ...prev,
-          [key]:
-            result?.message || (action === "start" ? "Started" : "Stopped"),
-        }));
-        await refreshStatus(name, activation, network);
+        if (action === "stop") {
+          setMinerMessages((prev) => ({ ...prev, [key]: "Stopped" }));
+          setMinerStatuses((prev) => ({
+            ...prev,
+            [key]: { ...(prev[key] || {}), running: false, error: undefined },
+          }));
+        } else {
+          setMinerMessages((prev) => ({ ...prev, [key]: "Started" }));
+          await refreshStatus(name, activation, network);
+        }
       } catch (e) {
         setMinerMessages((prev) => ({
           ...prev,
