@@ -91,6 +91,82 @@ const okText = "text-xs font-medium text-emerald-600 dark:text-emerald-300";
 
 const LONG_PRESS_MS = 550;
 
+function normalizeActivationId(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "object") {
+    raw = raw.activation ?? raw.id ?? raw.sequence ?? raw.event ?? null;
+  }
+  if (raw == null || typeof raw === "boolean") return null;
+  const str = String(raw).trim();
+  if (!/^\d+$/.test(str)) return null;
+  const num = Number(str);
+  if (!Number.isSafeInteger(num) || num <= 0) return null;
+  return num;
+}
+
+const activationId = (event) => normalizeActivationId(event);
+
+function validateActivationNetworkResponse(
+  networkData,
+  requestedSubstrate,
+  requestedActivation
+) {
+  if (!networkData || typeof networkData !== "object") {
+    throw new Error("Invalid activation network response payload.");
+  }
+  if (
+    typeof networkData.substrate !== "string" ||
+    networkData.substrate !== requestedSubstrate
+  ) {
+    throw new Error(
+      `Substrate mismatch in activation response: expected "${requestedSubstrate}".`
+    );
+  }
+  const responseActivation = normalizeActivationId(networkData.activation);
+  if (
+    responseActivation === null ||
+    responseActivation !== Number(requestedActivation)
+  ) {
+    throw new Error(
+      `Activation mismatch in activation response: expected ${requestedActivation}.`
+    );
+  }
+  if (!Array.isArray(networkData.networks)) {
+    throw new Error("Activation response networks must be an array.");
+  }
+  const networks = networkData.networks.filter(
+    (network) => typeof network === "string" && network.trim().length > 0
+  );
+  if (networks.length !== networkData.networks.length) {
+    throw new Error("Activation response contains invalid network identifier.");
+  }
+
+  const event = networkData.event;
+  if (
+    !event ||
+    typeof event !== "object" ||
+    event.dimension == null ||
+    event.retained_mass == null ||
+    event.delta == null
+  ) {
+    throw new Error(
+      "Activation response is missing required event metrics (dimension, retained_mass, delta)."
+    );
+  }
+
+  return {
+    substrate: requestedSubstrate,
+    activation: responseActivation,
+    networks,
+    event: {
+      ...event,
+      dimension: event.dimension,
+      retained_mass: event.retained_mass,
+      delta: event.delta,
+    },
+  };
+}
+
 async function writeClipboardText(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
@@ -1071,9 +1147,6 @@ function SubmissionTransactionPanel({
   );
 }
 
-const activationId = (event) =>
-  event?.activation ?? event?.id ?? event?.sequence ?? event?.event ?? null;
-
 const parseMaxEvents = (budget) => {
   const n = Number(budget?.max_events);
   return Number.isSafeInteger(n) && n > 0 ? n : 1;
@@ -1663,6 +1736,7 @@ function NetworkCard(props) {
   const {
     network,
     activeClip,
+    activeEvent,
     budget,
     onBudgetChange,
     onSaveBudget,
@@ -1906,8 +1980,8 @@ function NetworkCard(props) {
             {network}
           </h3>
           <p className="truncate text-[11px] text-zinc-500">
-            Act {activeClip?.activation?.id} ·{" "}
-            <span className="font-mono">{activeClip?.substrate?.name}</span>
+            Act {activeClip?.activation} ·{" "}
+            <span className="font-mono">{activeClip?.substrate}</span>
           </p>
         </div>
         <span
@@ -2058,7 +2132,7 @@ function NetworkCard(props) {
           <div className="mt-2 min-w-0 space-y-0.5 text-[10px] text-zinc-500">
             <div>
               State: {running ? "running" : "stopped"} · Activation:{" "}
-              {minerStatus.activation ?? activeClip?.activation?.id}
+              {minerStatus.activation ?? activeClip?.activation}
             </div>
             <div className="truncate font-mono" title={minerStatus.log_path}>
               Log: {minerStatus.log_path || "—"}
@@ -2159,15 +2233,18 @@ function NetworkCard(props) {
         />
       </div>
 
-      <EventMetrics event={activeClip?.event} />
+      <EventMetrics event={activeEvent} />
     </article>
   );
 }
 
 export default function Home() {
   const [substrates, setSubstrates] = useState([]);
+  const [selectedSubstrateName, setSelectedSubstrateName] = useState("");
   const [events, setEvents] = useState([]);
   const [activeClip, setActiveClip] = useState(null);
+  const [activeEvent, setActiveEvent] = useState(null);
+  const [activeNetworks, setActiveNetworks] = useState([]);
   const [budgets, setBudgets] = useState({});
   const [budgetSaving, setBudgetSaving] = useState({});
   const [budgetMessages, setBudgetMessages] = useState({});
@@ -2179,9 +2256,14 @@ export default function Home() {
   const [activationBoardBusy, setActivationBoardBusy] = useState(false);
   const [loadingSubstrates, setLoadingSubstrates] = useState(true);
   const [loadingEvents, setLoadingEvents] = useState(false);
-  const [loadingNetworks, setLoadingNetworks] = useState(false);
+  const [loadingActivation, setLoadingActivation] = useState(false);
+  const [loadingBudgets, setLoadingBudgets] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  const activationRequestSeqRef = useRef(0);
+  const activationAbortRef = useRef(null);
+  const budgetAbortRef = useRef(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -2189,27 +2271,34 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  const selectedSubstrate = useMemo(
-    () =>
-      activeClip
-        ? substrates.find((s) => s.name === activeClip.substrate.name) || null
-        : null,
-    [activeClip, substrates]
-  );
+  useEffect(() => {
+    return () => {
+      activationAbortRef.current?.abort();
+      budgetAbortRef.current?.abort();
+    };
+  }, []);
 
-  const activations = useMemo(
-    () => events.map(activationId).filter((id) => id != null).map(String),
-    [events]
-  );
+  const selectedSubstrate = useMemo(() => {
+    const targetName = selectedSubstrateName || activeClip?.substrate || "";
+    if (!targetName) return null;
+    return substrates.find((s) => s.name === targetName) || null;
+  }, [activeClip, selectedSubstrateName, substrates]);
+
+  const activations = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const item of events) {
+      const id = activationId(item);
+      if (id !== null && !seen.has(id)) {
+        seen.add(id);
+        list.push(id);
+      }
+    }
+    return list;
+  }, [events]);
 
   const activeActivation =
-    activeClip?.activation?.id != null
-      ? String(activeClip.activation.id)
-      : "";
-
-  const activeNetworks = Array.isArray(activeClip?.network)
-    ? activeClip.network
-    : [];
+    activeClip?.activation != null ? String(activeClip.activation) : "";
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -2247,33 +2336,24 @@ export default function Home() {
     }
   }, []);
 
-  const loadContext = useCallback(
-    async (substrate, activation) => {
-      setLoadingNetworks(true);
-      setBudgets({});
-      setBudgetMessages({});
-      setMinerStatuses({});
-      setMinerMessages({});
-      setActivationBoard(null);
-      setActivationBoardError("");
+  const loadBudgetsIndependently = useCallback(
+    async (substrateName, activation, networks, requestId) => {
+      budgetAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      budgetAbortRef.current = ctrl;
+      setLoadingBudgets(true);
       try {
-        const [networkData, budgetData] = await Promise.all([
-          req(ROUTES.networks({ name: substrate.name, activation })),
-          req(ROUTES.budgets({ name: substrate.name, activation })),
-        ]);
-        const event = networkData?.event;
-        if (
-          !Array.isArray(networkData?.networks) ||
-          !event ||
-          event.dimension == null ||
-          event.retained_mass == null ||
-          event.delta == null
-        ) {
-          throw new Error("Invalid activation network/event response.");
-        }
-        const networks = networkData.networks.filter(
-          (network) => typeof network === "string" && network
+        const budgetData = await req(
+          ROUTES.budgets({ name: substrateName, activation }),
+          undefined,
+          ctrl.signal
         );
+        if (
+          ctrl.signal.aborted ||
+          requestId !== activationRequestSeqRef.current
+        ) {
+          return;
+        }
         const entries = Array.isArray(budgetData?.budgets)
           ? budgetData.budgets
           : [];
@@ -2292,71 +2372,209 @@ export default function Home() {
             ];
           })
         );
-        setActiveClip({
-          substrate: { name: substrate.name },
-          activation: { id: activation },
-          network: networks,
-          event,
-        });
         setBudgets(mapped);
-        await Promise.allSettled(
-          networks.map((network) =>
-            refreshStatus(substrate.name, activation, network)
+      } catch (e) {
+        if (
+          ctrl.signal.aborted ||
+          requestId !== activationRequestSeqRef.current
+        ) {
+          return;
+        }
+        const fallback = Object.fromEntries(
+          networks.map((network) => [
+            network,
+            {
+              min_events: "1",
+              max_events: "1",
+              configured: false,
+            },
+          ])
+        );
+        setBudgets(fallback);
+        setBudgetMessages(
+          Object.fromEntries(
+            networks.map((network) => [
+              network,
+              {
+                type: "error",
+                text: e?.message || "Failed to load budgets.",
+              },
+            ])
+          )
+        );
+      } finally {
+        if (
+          !ctrl.signal.aborted &&
+          requestId === activationRequestSeqRef.current
+        ) {
+          setLoadingBudgets(false);
+        }
+      }
+    },
+    []
+  );
+
+  const loadActivationContext = useCallback(
+    async (substrateName, rawActivation) => {
+      const activation = normalizeActivationId(rawActivation);
+      if (!substrateName || activation === null) {
+        throw new Error("Invalid substrate or activation identifier.");
+      }
+
+      activationRequestSeqRef.current += 1;
+      const requestId = activationRequestSeqRef.current;
+
+      activationAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      activationAbortRef.current = ctrl;
+
+      setError("");
+      setLoadingActivation(true);
+      setLoadingBudgets(false);
+      setBudgets({});
+      setBudgetMessages({});
+      setMinerStatuses({});
+      setMinerMessages({});
+      setActivationBoard(null);
+      setActivationBoardError("");
+
+      try {
+        const networkData = await req(
+          ROUTES.networks({ name: substrateName, activation }),
+          undefined,
+          ctrl.signal
+        );
+
+        if (
+          ctrl.signal.aborted ||
+          requestId !== activationRequestSeqRef.current
+        ) {
+          return;
+        }
+
+        const validated = validateActivationNetworkResponse(
+          networkData,
+          substrateName,
+          activation
+        );
+
+        setActiveClip({
+          substrate: validated.substrate,
+          activation: validated.activation,
+        });
+        setActiveEvent(validated.event);
+        setActiveNetworks(validated.networks);
+        setLoadingActivation(false);
+
+        void loadBudgetsIndependently(
+          validated.substrate,
+          validated.activation,
+          validated.networks,
+          requestId
+        );
+
+        void Promise.allSettled(
+          validated.networks.map((network) =>
+            refreshStatus(validated.substrate, validated.activation, network)
           )
         );
       } catch (e) {
-        setError(e.message || "Failed to load activation context.");
-        setActiveClip({
-          substrate: { name: substrate.name },
-          activation: { id: activation },
-          network: [],
-          event: null,
-        });
-      } finally {
-        setLoadingNetworks(false);
+        if (
+          ctrl.signal.aborted ||
+          requestId !== activationRequestSeqRef.current
+        ) {
+          return;
+        }
+        setActiveClip(null);
+        setActiveEvent(null);
+        setActiveNetworks([]);
+        setBudgets({});
+        setMinerStatuses({});
+        setActivationBoard(null);
+        setActivationBoardError("");
+        setError(e?.message || "Failed to load activation context.");
+        setLoadingActivation(false);
       }
     },
-    [refreshStatus]
+    [loadBudgetsIndependently, refreshStatus]
   );
 
   const selectSubstrate = useCallback(
     async (name) => {
-      const substrate = substrates.find((item) => item.name === name);
-      if (!substrate) return;
+      activationRequestSeqRef.current += 1;
+      activationAbortRef.current?.abort();
+      budgetAbortRef.current?.abort();
+
+      setSelectedSubstrateName(name);
       setError("");
       setEvents([]);
       setActiveClip(null);
+      setActiveEvent(null);
+      setActiveNetworks([]);
+      setBudgets({});
+      setBudgetMessages({});
+      setMinerStatuses({});
+      setMinerMessages({});
+      setActivationBoard(null);
+      setActivationBoardError("");
+      setLoadingActivation(false);
+      setLoadingBudgets(false);
+
+      if (!name) {
+        setLoadingEvents(false);
+        return;
+      }
+
       setLoadingEvents(true);
       try {
-        const data = await req(ROUTES.events({ name: substrate.name }));
+        const data = await req(ROUTES.events({ name }));
         const list = Array.isArray(data)
           ? data
           : data?.events || data?.activations || [];
         setEvents(list);
-        const latest = [...list]
-          .reverse()
-          .find((event) => activationId(event) != null);
-        if (latest) await loadContext(substrate, activationId(latest));
+
+        const normalizedIds = list
+          .map(activationId)
+          .filter((id) => id !== null);
+
+        if (!normalizedIds.length) {
+          return;
+        }
+
+        const latestId = normalizedIds.reduce(
+          (max, current) => (current > max ? current : max),
+          normalizedIds[0]
+        );
+        await loadActivationContext(name, latestId);
       } catch (e) {
-        setError(e.message || "Failed to load activations.");
+        setError(e?.message || "Failed to load activations.");
       } finally {
         setLoadingEvents(false);
       }
     },
-    [substrates, loadContext]
+    [loadActivationContext]
   );
 
   const selectActivation = useCallback(
     async (id) => {
-      if (!selectedSubstrate || !id) return;
-      const event = events.find(
-        (item) => String(activationId(item)) === String(id)
-      );
-      if (!event) return;
-      setError("");
-      await loadContext(selectedSubstrate, activationId(event));
+      const substrateName = selectedSubstrate?.name || selectedSubstrateName;
+      const normalized = normalizeActivationId(id);
+      if (!substrateName || normalized === null) {
+        setError("Invalid activation identifier selected.");
+        return;
+      }
+      if (
+        activations.length > 0 &&
+        !activations.includes(normalized)
+      ) {
+        setError(
+          `Activation ${normalized} is not available for substrate ${substrateName}.`
+        );
+        return;
+      }
+      await loadActivationContext(substrateName, normalized);
     },
-    [selectedSubstrate, events, loadContext]
+    [activations, loadActivationContext, selectedSubstrate, selectedSubstrateName]
   );
 
   const updateBudget = useCallback((network, field, value) => {
@@ -2394,8 +2612,8 @@ export default function Home() {
       try {
         const result = await req(
           ROUTES.saveBudget({
-            name: activeClip.substrate.name,
-            activation: activeClip.activation.id,
+            name: activeClip.substrate,
+            activation: activeClip.activation,
             network,
           }),
           { min_events: minEvents, max_events: maxEvents }
@@ -2427,8 +2645,8 @@ export default function Home() {
   const minerAction = useCallback(
     async (network, action, flow = "receive") => {
       if (!activeClip) return;
-      const name = activeClip.substrate.name;
-      const activation = activeClip.activation.id;
+      const name = activeClip.substrate;
+      const activation = activeClip.activation;
       const key = `${name}:${activation}:${network}`;
       setMinerBusy((prev) => ({ ...prev, [key]: true }));
       try {
@@ -2464,8 +2682,8 @@ export default function Home() {
     async (network, kind, extra) => {
       if (!activeClip) return null;
       const args = {
-        name: activeClip.substrate.name,
-        activation: activeClip.activation.id,
+        name: activeClip.substrate,
+        activation: activeClip.activation,
         network,
       };
       if (kind === "log") return req(ROUTES.log(args));
@@ -2499,8 +2717,8 @@ export default function Home() {
       setActivationBoard(
         await req(
           ROUTES.activationBoard({
-            name: activeClip.substrate.name,
-            activation: activeClip.activation.id,
+            name: activeClip.substrate,
+            activation: activeClip.activation,
           })
         )
       );
@@ -2510,6 +2728,9 @@ export default function Home() {
       setActivationBoardBusy(false);
     }
   }, [activeClip]);
+
+  const currentSelectorSubstrate =
+    selectedSubstrate?.name || selectedSubstrateName || activeClip?.substrate || "";
 
   return (
     <main className="min-h-dvh w-full min-w-0 overflow-x-clip bg-zinc-50 px-2 py-3 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-4 sm:py-5">
@@ -2525,10 +2746,10 @@ export default function Home() {
           </div>
           {activeClip && (
             <div className="max-w-full truncate rounded-xl border border-zinc-200/90 bg-white px-3 py-1.5 text-xs shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
-              <span className="font-mono">{activeClip.substrate.name}</span>
+              <span className="font-mono">{activeClip.substrate}</span>
               <span className="mx-1.5 text-zinc-400">/</span>
               <span className="font-medium tabular-nums">
-                Act {activeClip.activation.id}
+                Act {activeClip.activation}
               </span>
             </div>
           )}
@@ -2549,7 +2770,7 @@ export default function Home() {
             <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
               Substrate
               <select
-                value={activeClip?.substrate?.name || ""}
+                value={currentSelectorSubstrate}
                 disabled={loadingSubstrates}
                 onChange={(e) => selectSubstrate(e.target.value)}
                 className="min-h-[38px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-zinc-50/80 px-3 py-2 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
@@ -2570,33 +2791,45 @@ export default function Home() {
                 value={activeActivation}
                 disabled={
                   loadingEvents ||
-                  loadingNetworks ||
-                  !selectedSubstrate ||
+                  loadingActivation ||
+                  !currentSelectorSubstrate ||
                   !activations.length
                 }
                 onChange={(e) => selectActivation(e.target.value)}
                 className="min-h-[38px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-zinc-50/80 px-3 py-2 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
               >
                 <option value="">
-                  {loadingEvents
+                  {loadingEvents || loadingActivation
                     ? "Loading…"
                     : !activations.length
                       ? "No activations"
                       : "Select activation"}
                 </option>
                 {activations.map((id) => (
-                  <option key={id} value={id}>
+                  <option key={id} value={String(id)}>
                     Activation {id}
                   </option>
                 ))}
               </select>
             </label>
           </div>
-          {(loadingSubstrates || loadingEvents || loadingNetworks) && (
+          {(loadingSubstrates || loadingEvents || loadingActivation) && (
             <p className="mt-2.5 animate-pulse text-xs text-zinc-500">
-              Syncing state from API…
+              {loadingActivation
+                ? "Loading activation context…"
+                : "Syncing state from API…"}
             </p>
           )}
+          {!loadingSubstrates &&
+            !loadingEvents &&
+            !loadingActivation &&
+            currentSelectorSubstrate &&
+            !activations.length &&
+            !error && (
+              <p className="mt-2.5 text-xs text-zinc-500">
+                No persisted activations found for {currentSelectorSubstrate}.
+              </p>
+            )}
           {error && <p className={`mt-2.5 ${errText}`}>{error}</p>}
         </section>
 
@@ -2618,7 +2851,7 @@ export default function Home() {
                 {activationBoardBusy ? "Loading…" : "Payload board"}
               </button>
             </div>
-            <EventMetrics event={activeClip.event} />
+            <EventMetrics event={activeEvent} />
             <JsonPanel
               title="Activation payload board"
               value={activationBoard}
@@ -2627,23 +2860,31 @@ export default function Home() {
           </section>
         )}
 
-        {activeClip && !loadingNetworks && (
+        {activeClip && (
           <section className="min-w-0 space-y-3">
-            <div>
-              <h2 className="text-sm font-semibold">Network contexts</h2>
-              <p className="text-xs text-zinc-500">
-                Budgets, BitMiner controls, and persisted submissions.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold">Network contexts</h2>
+                <p className="text-xs text-zinc-500">
+                  Budgets, BitMiner controls, and persisted submissions.
+                </p>
+              </div>
+              {loadingBudgets && (
+                <span className="animate-pulse text-[11px] text-zinc-500">
+                  Loading budgets…
+                </span>
+              )}
             </div>
             {activeNetworks.length ? (
               <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
                 {activeNetworks.map((network) => {
-                  const key = `${activeClip.substrate.name}:${activeClip.activation.id}:${network}`;
+                  const key = `${activeClip.substrate}:${activeClip.activation}:${network}`;
                   return (
                     <NetworkCard
                       key={key}
                       network={network}
                       activeClip={activeClip}
+                      activeEvent={activeEvent}
                       budget={budgets[network]}
                       onBudgetChange={updateBudget}
                       onSaveBudget={saveBudget}
@@ -2656,8 +2897,8 @@ export default function Home() {
                       onStop={() => minerAction(network, "stop")}
                       onRefresh={() =>
                         refreshStatus(
-                          activeClip.substrate.name,
-                          activeClip.activation.id,
+                          activeClip.substrate,
+                          activeClip.activation,
                           network
                         ).catch((e) =>
                           setMinerMessages((prev) => ({
