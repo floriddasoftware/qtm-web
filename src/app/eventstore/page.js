@@ -1834,11 +1834,11 @@ function NetworkCard(props) {
   }
 
   const handleStopMiner = useCallback(async () => {
-    setLogData(null);
-    setLogError("");
-    setLogOpen(false);
-    await onStop();
-  }, [onStop]);
+  setLogData(null);
+  setLogError("");
+  setLogOpen(false);
+  await onStop(observationFlow);
+}, [onStop, observationFlow]);
 
   async function loadSubmissionInputs(submissionIds) {
     if (!Array.isArray(submissionIds) || !submissionIds.length) return;
@@ -2140,7 +2140,7 @@ function NetworkCard(props) {
             type="button"
             className={btnNeutral}
             disabled={minerBusy}
-            onClick={onRefresh}
+            onClick={() => onRefresh(observationFlow)}
           >
             Refresh
           </button>
@@ -2188,55 +2188,63 @@ function NetworkCard(props) {
           )}
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            className={btnNeutral}
-            disabled={!!panelBusy}
-            onClick={async () => {
-              setLogOpen(true);
-              await runPanel("log", onLog, setLogData, setLogError, "log");
-            }}
-          >
-            Logs
-          </button>
-          <button
-            type="button"
-            className={btnNeutral}
-            disabled={!!panelBusy}
-            onClick={() =>
-              runPanel(
-                "packets",
-                async () => {
-                  setInputsBySubmission({});
-                  setInputsLoadingBySubmission({});
-                  setInputsErrorBySubmission({});
-                  return onPackets();
-                },
-                setPacketData,
-                setPacketError,
-                "WirePackets"
-              )
-            }
-          >
-            WirePackets
-          </button>
-          <button
-            type="button"
-            className={btnNeutral}
-            disabled={!!panelBusy}
-            onClick={() =>
-              runPanel(
-                "board",
-                onNetworkBoard,
-                setBoardData,
-                setBoardError,
-                "network board"
-              )
-            }
-          >
-            Payload board
-          </button>
-        </div>
+  <button
+    type="button"
+    className={btnNeutral}
+    disabled={!!panelBusy}
+    onClick={async () => {
+      setLogOpen(true);
+      await runPanel(
+        "log",
+        () => onLog(observationFlow),
+        setLogData,
+        setLogError,
+        "log"
+      );
+    }}
+  >
+    Logs
+  </button>
+
+  <button
+    type="button"
+    className={btnNeutral}
+    disabled={!!panelBusy}
+    onClick={() =>
+      runPanel(
+        "packets",
+        async () => {
+          setInputsBySubmission({});
+          setInputsLoadingBySubmission({});
+          setInputsErrorBySubmission({});
+          return onPackets();
+        },
+        setPacketData,
+        setPacketError,
+        "WirePackets"
+      )
+    }
+  >
+    WirePackets
+  </button>
+
+  <button
+    type="button"
+    className={btnNeutral}
+    disabled={!!panelBusy}
+    onClick={() =>
+      runPanel(
+        "board",
+        onNetworkBoard,
+        setBoardData,
+        setBoardError,
+        "network board"
+      )
+    }
+  >
+    Payload board
+  </button>
+</div>
 
         {logOpen && (
           <JsonPanel
@@ -2526,10 +2534,16 @@ const refreshStatus = useCallback(
         );
 
         void Promise.allSettled(
-          validated.networks.map((network) =>
-            refreshStatus(validated.substrate, validated.activation, network)
-          )
-        );
+  validated.networks.map((network) =>
+    refreshStatus(
+      validated.substrate,
+      validated.activation,
+      network,
+      "receive",
+      validated.event?.delta
+    )
+  )
+);
       } catch (e) {
         if (
           ctrl.signal.aborted ||
@@ -3007,20 +3021,22 @@ const fetchPanel = useCallback(
                       minerBusy={Boolean(minerBusy[key])}
                       minerMessage={minerMessages[key]}
                       onStart={(flow) => minerAction(network, "start", flow)}
-                      onStop={() => minerAction(network, "stop")}
-                      onRefresh={() =>
-                        refreshStatus(
-                          activeClip.substrate,
-                          activeClip.activation,
-                          network
-                        ).catch((e) =>
-                          setMinerMessages((prev) => ({
-                            ...prev,
-                            [key]: e.message,
-                          }))
-                        )
-                      }
-                      onLog={() => fetchPanel(network, "log")}
+onStop={(flow) => minerAction(network, "stop", flow)}
+onRefresh={(flow) =>
+  refreshStatus(
+    activeClip.substrate,
+    activeClip.activation,
+    network,
+    flow,
+    activeEvent?.delta
+  ).catch((e) =>
+    setMinerMessages((prev) => ({
+      ...prev,
+      [key]: e.message,
+    }))
+  )
+}
+onLog={(flow) => fetchPanel(network, "log", undefined, flow)}
                       onPackets={() => fetchPanel(network, "packets")}
                       onSubmissionInputs={(submission) =>
                         fetchPanel(network, "inputs", submission)
