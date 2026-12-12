@@ -2694,14 +2694,14 @@ const refreshStatus = useCallback(
     [activeClip, budgets]
   );
 
-  const minerAction = useCallback(
+const minerAction = useCallback(
   async (network, action, flow) => {
     if (!activeClip) return;
 
     const name = activeClip.substrate;
     const activation = activeClip.activation;
     const key = `${name}:${activation}:${network}`;
-    const delta = activeEvent?.heritage?.transition?.delta;
+    const delta = activeEvent?.delta;
 
     if (
       flow == null ||
@@ -2751,13 +2751,7 @@ const refreshStatus = useCallback(
           [key]: "Started",
         }));
 
-        await refreshStatus(
-          name,
-          activation,
-          network,
-          flow,
-          delta
-        );
+        await refreshStatus(name, activation, network, flow, delta);
       }
     } catch (e) {
       setMinerMessages((prev) => ({
@@ -2774,6 +2768,7 @@ const refreshStatus = useCallback(
   [activeClip, activeEvent, refreshStatus]
 );
 
+
 const fetchPanel = useCallback(
   async (network, kind, extra, flow) => {
     if (!activeClip) return null;
@@ -2785,7 +2780,7 @@ const fetchPanel = useCallback(
     };
 
     if (kind === "log") {
-      const delta = activeEvent?.heritage?.transition?.delta;
+      const delta = activeEvent?.delta;
 
       if (
         flow == null ||
@@ -2824,6 +2819,8 @@ const fetchPanel = useCallback(
   },
   [activeClip, activeEvent]
 );
+
+
   const loadActivationBoard = useCallback(async () => {
     if (!activeClip) return;
     setActivationBoardBusy(true);
