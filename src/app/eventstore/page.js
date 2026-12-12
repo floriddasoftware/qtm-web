@@ -7,61 +7,96 @@ const API_BASE = (
   "https://qtm-api.onrender.com"
 ).replace(/\/+$/, "");
 
+
+const serializeObservationFlow = (flow, delta) => {
+  if (flow == null || flow === "") {
+    throw new Error("An observation flow must be selected.");
+  }
+
+  if (flow === "change") {
+    if (delta == null || delta === "") {
+      throw new Error("The event transition delta is required for change flow.");
+    }
+
+    return `change:${delta}`;
+  }
+
+  return flow;
+};
+
 const ROUTES = {
   substrates: () => ["GET", "/wallets"],
-  events: ({ name }) => ["GET", `/wallets/${encodeURIComponent(name)}/events`],
+
+  events: ({ name }) => [
+    "GET",
+    `/wallets/${encodeURIComponent(name)}/events`,
+  ],
+
   networks: ({ name, activation }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks`,
   ],
+
   budgets: ({ name, activation }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/budgets`,
   ],
+
   saveBudget: ({ name, activation, network }) => [
     "PUT",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/budgets/${encodeURIComponent(network)}`,
   ],
-  miner: ({ name, activation, network }) => [
+
+  miner: ({ name, activation, network, flow, delta }) => [
     "GET",
-    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation`,
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
   ],
+
   minerStart: ({ name, activation, network }) => [
     "POST",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation`,
   ],
-  minerStop: ({ name, activation, network }) => [
+
+  minerStop: ({ name, activation, network, flow, delta }) => [
     "DELETE",
-    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation`,
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
   ],
-  log: ({ name, activation, network }) => [
+
+  log: ({ name, activation, network, flow, delta }) => [
     "GET",
-    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation/log`,
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/observation/log?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
   ],
+
   wirepackets: ({ name, activation, network }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets`,
   ],
+
   submissionInputs: ({ name, activation, network, submission }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/inputs`,
   ],
+
   submissionPsbt: ({ name, activation, network, submission }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt`,
   ],
+
   submissionTransaction: ({ name, activation, network, submission }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/transaction`,
   ],
+
   signing: ({ name, activation, network, submission }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(submission)}/signing`,
   ],
+
   networkBoard: ({ name, activation, network }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/payload-board`,
   ],
+
   activationBoard: ({ name, activation }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/payload-board`,
@@ -2331,10 +2366,15 @@ export default function Home() {
     return () => ctrl.abort();
   }, []);
 
-  const refreshStatus = useCallback(async (name, activation, network) => {
+const refreshStatus = useCallback(
+  async (name, activation, network, flow, delta) => {
     const key = `${name}:${activation}:${network}`;
+
     try {
-      const status = await req(ROUTES.miner({ name, activation, network }));
+      const status = await req(
+        ROUTES.miner({ name, activation, network, flow, delta })
+      );
+
       setMinerStatuses((prev) => ({ ...prev, [key]: status }));
       return status;
     } catch (e) {
@@ -2344,7 +2384,9 @@ export default function Home() {
       }));
       throw e;
     }
-  }, []);
+  },
+  []
+);
 
   const loadBudgetsIndependently = useCallback(
     async (substrateName, activation, networks, requestId) => {
@@ -2653,71 +2695,135 @@ export default function Home() {
   );
 
   const minerAction = useCallback(
-    async (network, action, flow = "receive") => {
-      if (!activeClip) return;
-      const name = activeClip.substrate;
-      const activation = activeClip.activation;
-      const key = `${name}:${activation}:${network}`;
-      setMinerBusy((prev) => ({ ...prev, [key]: true }));
-      try {
-        await req(
-          action === "start"
-            ? ROUTES.minerStart({ name, activation, network })
-            : ROUTES.minerStop({ name, activation, network }),
-          action === "start" ? { flow } : undefined
-        );
-        if (action === "stop") {
-          setMinerMessages((prev) => ({ ...prev, [key]: "Stopped" }));
-          setMinerStatuses((prev) => ({
-            ...prev,
-            [key]: { ...(prev[key] || {}), running: false, error: undefined },
-          }));
-        } else {
-          setMinerMessages((prev) => ({ ...prev, [key]: "Started" }));
-          await refreshStatus(name, activation, network);
-        }
-      } catch (e) {
+  async (network, action, flow) => {
+    if (!activeClip) return;
+
+    const name = activeClip.substrate;
+    const activation = activeClip.activation;
+    const key = `${name}:${activation}:${network}`;
+    const delta = activeEvent?.heritage?.transition?.delta;
+
+    if (
+      flow == null ||
+      flow === "" ||
+      (flow === "change" && (delta == null || delta === ""))
+    ) {
+      setMinerMessages((prev) => ({
+        ...prev,
+        [key]: "Unable to resolve the selected observation flow.",
+      }));
+      return;
+    }
+
+    setMinerBusy((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      await req(
+        action === "start"
+          ? ROUTES.minerStart({ name, activation, network })
+          : ROUTES.minerStop({
+              name,
+              activation,
+              network,
+              flow,
+              delta,
+            }),
+        action === "start" ? { flow } : undefined
+      );
+
+      if (action === "stop") {
         setMinerMessages((prev) => ({
           ...prev,
-          [key]: e.message || `${action} failed.`,
+          [key]: "Stopped",
         }));
-      } finally {
-        setMinerBusy((prev) => ({ ...prev, [key]: false }));
-      }
-    },
-    [activeClip, refreshStatus]
-  );
 
-  const fetchPanel = useCallback(
-    async (network, kind, extra) => {
-      if (!activeClip) return null;
-      const args = {
-        name: activeClip.substrate,
-        activation: activeClip.activation,
-        network,
-      };
-      if (kind === "log") return req(ROUTES.log(args));
-      if (kind === "packets") return req(ROUTES.wirepackets(args));
-      if (kind === "inputs") {
-        return req(ROUTES.submissionInputs({ ...args, submission: extra }));
-      }
-      if (kind === "psbt") {
-        return reqBytes(ROUTES.submissionPsbt({ ...args, submission: extra }));
-      }
-      if (kind === "transaction") {
-        return reqBytes(
-          ROUTES.submissionTransaction({ ...args, submission: extra })
+        setMinerStatuses((prev) => ({
+          ...prev,
+          [key]: {
+            ...(prev[key] || {}),
+            running: false,
+            error: undefined,
+          },
+        }));
+      } else {
+        setMinerMessages((prev) => ({
+          ...prev,
+          [key]: "Started",
+        }));
+
+        await refreshStatus(
+          name,
+          activation,
+          network,
+          flow,
+          delta
         );
       }
-      if (kind === "signing") {
-        return req(ROUTES.signing({ ...args, submission: extra }));
-      }
-      if (kind === "board") return req(ROUTES.networkBoard(args));
-      return null;
-    },
-    [activeClip]
-  );
+    } catch (e) {
+      setMinerMessages((prev) => ({
+        ...prev,
+        [key]: e.message || `${action} failed.`,
+      }));
+    } finally {
+      setMinerBusy((prev) => ({
+        ...prev,
+        [key]: false,
+      }));
+    }
+  },
+  [activeClip, activeEvent, refreshStatus]
+);
 
+const fetchPanel = useCallback(
+  async (network, kind, extra, flow) => {
+    if (!activeClip) return null;
+
+    const args = {
+      name: activeClip.substrate,
+      activation: activeClip.activation,
+      network,
+    };
+
+    if (kind === "log") {
+      const delta = activeEvent?.heritage?.transition?.delta;
+
+      if (
+        flow == null ||
+        flow === "" ||
+        (flow === "change" && (delta == null || delta === ""))
+      ) {
+        throw new Error("Unable to resolve the selected observation flow.");
+      }
+
+      return req(ROUTES.log({ ...args, flow, delta }));
+    }
+
+    if (kind === "packets") return req(ROUTES.wirepackets(args));
+
+    if (kind === "inputs") {
+      return req(ROUTES.submissionInputs({ ...args, submission: extra }));
+    }
+
+    if (kind === "psbt") {
+      return reqBytes(ROUTES.submissionPsbt({ ...args, submission: extra }));
+    }
+
+    if (kind === "transaction") {
+      return reqBytes(
+        ROUTES.submissionTransaction({ ...args, submission: extra })
+      );
+    }
+
+    if (kind === "signing") {
+      return req(ROUTES.signing({ ...args, submission: extra }));
+    }
+
+    if (kind === "board") return req(ROUTES.networkBoard(args));
+
+    return null;
+  },
+  [activeClip, activeEvent]
+);
   const loadActivationBoard = useCallback(async () => {
     if (!activeClip) return;
     setActivationBoardBusy(true);
