@@ -88,8 +88,8 @@ const ROUTES = {
   ],
 
   signing: ({ name, activation, network, submission }) => [
-    "GET",
-    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepacket/${encodeURIComponent(submission)}/signing`,
+  "POST",
+  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign`,
   ],
 
   networkBoard: ({ name, activation, network }) => [
