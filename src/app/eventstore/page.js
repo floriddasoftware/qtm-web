@@ -1696,16 +1696,15 @@ function WirePacketsPanel({
                         </button>
 
                         <button
-                          type="button"
-                          className={btnSign}
-                          disabled={!!panelBusy}
-                          onClick={() => {
-                            void onLoadSubmissionTransaction(submission);
-                            onSignSubmission(submission);
-                          }}
-                        >
-                          Sign
-                        </button>
+  type="button"
+  className={btnSign}
+  disabled={!!panelBusy}
+  onClick={() => {
+    void onSignSubmission(submission);
+  }}
+>
+  {panelBusy === `signing:${submission}` ? "Signing…" : "Sign"}
+</button>
                       </div>
                     </div>
 
@@ -1994,17 +1993,26 @@ function NetworkCard(props) {
   }
 
   const handleSignSubmission = useCallback(
-    (submission) => {
-      runPanel(
-        "signing",
-        () => onSigning(submission),
-        setSigningData,
-        setSigningError,
-        "signing"
-      );
-    },
-    [onSigning]
-  );
+  async (submission) => {
+    await runPanel(
+      `signing:${submission}`,
+      async () => {
+        const result = await onSigning(submission);
+
+        await Promise.all([
+          loadSubmissionPsbt(submission),
+          loadSubmissionTransaction(submission),
+        ]);
+
+        return result;
+      },
+      setSigningData,
+      setSigningError,
+      "signing"
+    );
+  },
+  [onSigning]
+);
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
