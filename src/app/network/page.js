@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,146 +7,117 @@ const API_BASE = (
   "https://qtm-api.onrender.com"
 ).replace(/\/+$/, "");
 
-const REFRESH_INTERVAL_MS = 60000;
-const SUBSTRATE_QUERY_KEY = "substrate";
-const MUTATION_HOLD_MS = 8000;
-
-const KNOWN_OBSERVATION_KEYS = [
-  "substrate",
-  "activation",
-  "network",
-  "running",
-  "pid",
-  "path",
-  "clips",
-  "runtime",
-  "already_running",
-  "message",
-];
-
-const BUTTON =
-  "inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full border border-zinc-300 px-3 text-xs font-medium transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800";
-
-const BUTTON_PRIMARY =
-  "inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full bg-zinc-950 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200";
+const REFRESH_INTERVAL_MS = 30000;
+const FLOW = "receive";
 
 const PANEL =
-  "min-w-0 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900";
-
+  "min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900";
 const MUTED = "text-zinc-500 dark:text-zinc-400";
-const ERROR_TEXT = "text-pink-600 dark:text-pink-400";
+const ERROR = "text-pink-600 dark:text-pink-400";
+const BUTTON =
+  "inline-flex min-h-9 items-center justify-center gap-2 rounded-xl border border-zinc-300 px-3 py-2 text-xs font-semibold transition hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800";
+const BUTTON_PRIMARY =
+  "inline-flex min-h-9 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200";
 
-async function apiRequest(path, signal, options = {}) {
-  const method = options.method || "GET";
+async function apiRequest(path, options = {}) {
   let response;
 
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      method,
+      method: options.method || "GET",
       headers: {
         Accept: "application/json",
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
-      signal,
+      signal: options.signal,
     });
   } catch (cause) {
     if (cause?.name === "AbortError") throw cause;
-
-    const reason =
-      cause instanceof Error && cause.message ? cause.message : "network error";
-
     throw new Error(
-      `Could not reach the QTM runtime at ${API_BASE} (${reason}). Make sure qtm-api is running and that this page is allowed to call it (CORS / mixed content). Hosted instances can take about a minute to wake from sleep.`,
+      `Could not reach qtm-api at ${API_BASE}: ${
+        cause instanceof Error ? cause.message : "network error"
+      }`,
     );
   }
 
-  const bodyText = await response.text();
-  let body = null;
+  const text = await response.text();
+  let data = {};
 
-  if (bodyText) {
+  if (text) {
     try {
-      body = JSON.parse(bodyText);
+      data = JSON.parse(text);
     } catch {
-      body = null;
+      data = { message: text };
     }
   }
 
   if (!response.ok) {
-    const apiMessage =
-      body &&
-      typeof body === "object" &&
-      (body.error || body.message || body.detail);
-
-    const reason =
-      typeof apiMessage === "string" && apiMessage.trim()
-        ? apiMessage
-        : bodyText
-          ? bodyText.slice(0, 300)
-          : `Request failed with HTTP ${response.status}`;
-
-    throw new Error(
-      `${reason}${response.status ? ` [HTTP ${response.status}]` : ""}`,
-    );
+    const message =
+      data?.error || data?.message || data?.detail ||
+      `Request failed with HTTP ${response.status}`;
+    throw new Error(`${message} [HTTP ${response.status}]`);
   }
 
-  return body ?? {};
+  return data;
 }
 
-function normalizeEntries(result, keys = []) {
-  if (Array.isArray(result)) return result;
-
+function entriesOf(value, keys = []) {
+  if (Array.isArray(value)) return value;
   for (const key of keys) {
-    if (Array.isArray(result?.[key])) return result[key];
+    if (Array.isArray(value?.[key])) return value[key];
   }
-
   return [];
 }
 
-/* ---------- Observation data ---------- */
-
-// One call per API resource. Each result keeps its own status so one failing
-// resource never hides the other.
-//   status    → GET …/networks/:network/observation  (running, pid, path, clips, runtime)
-//   pipelines → GET …/observations                   (activation observation list)
-async function fetchObservationData(basePath, encodedNetwork, signal) {
-  const [status, pipelines] = await Promise.allSettled([
-    apiRequest(`${basePath}/networks/${encodedNetwork}/observation`, signal),
-    apiRequest(`${basePath}/observations`, signal),
-  ]);
-
-  return { status, pipelines };
+function pathIdentifier(entry) {
+  return String(
+    entry?.path ??
+    entry?.identifier ??
+    entry?.network_path ??
+    entry?.name ??
+    entry?.id ??
+    "",
+  );
 }
 
-function displayValue(value) {
+function networkId(entry) {
+  return String(entry?.id ?? entry?.name ?? "").trim();
+}
+
+function substrateName(entry) {
+  return String(entry?.name ?? "");
+}
+
+function parseActivation(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0
+    ? Math.floor(number)
+    : 0;
+}
+
+function humanize(value) {
+  return String(value ?? "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatTime(value) {
   if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "boolean") return value ? "yes" : "no";
-
-  if (Array.isArray(value)) {
-    return value.length
-      ? value.map((item) => displayValue(item)).join(", ")
-      : "—";
-  }
-
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+  const date =
+    typeof value === "number"
+      ? new Date(value * 1000)
+      : new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 }
 
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isScalar(value) {
-  return !isPlainObject(value) && !Array.isArray(value);
-}
-
-function isPrimitiveArray(value) {
-  return Array.isArray(value) && value.every(isScalar);
-}
-
-function humanizeKey(key) {
-  return String(key).replace(/[_-]+/g, " ").trim();
+function formatBytes(value) {
+  if (!Number.isFinite(Number(value))) return "—";
+  const bytes = Number(value);
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function safeJson(value) {
@@ -158,1796 +128,1012 @@ function safeJson(value) {
   }
 }
 
-function buildScopeKey(name, activation, networkId, pathId) {
-  if (!name || !networkId || !pathId) return "";
-  return `${name}:${activation}:${networkId}:${pathId}`;
+function shortHash(value, size = 12) {
+  const text = String(value ?? "");
+  if (text.length <= size * 2) return text || "—";
+  return `${text.slice(0, size)}…${text.slice(-size)}`;
 }
 
-function getPathIdentifier(entry) {
-  return String(
-    entry?.path ??
-      entry?.identifier ??
-      entry?.network_path ??
-      entry?.name ??
-      entry?.id ??
-      "",
-  );
-}
+function chainLabel(network) {
+  const value = `${network?.name ?? ""} ${network?.id ?? ""} ${network?.coin ?? ""}`
+    .toLowerCase();
 
-function getNetworkId(entry) {
-  return String(entry?.id ?? entry?.name ?? "").trim();
-}
-
-function getSubstrateName(entry) {
-  return String(entry?.name ?? "");
-}
-
-function formatTimestamp(value) {
-  if (value === null || value === undefined || value === "") return "—";
-
-  const date =
-    typeof value === "number" ? new Date(value * 1000) : new Date(value);
-
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
-}
-
-function parseActivation(value) {
-  if (value === null || value === undefined || value === "") return 0;
-
-  const number = Number(value);
-
-  return Number.isFinite(number) && number >= 0
-    ? Math.floor(number)
-    : 0;
-}
-
-function diagnosticClass(status) {
-  if (status === "live" || status === "running") {
-    return "border-emerald-300/70 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300";
+  if (value.includes("segwit") || value.includes("native")) {
+    return "Bitcoin SegWit";
   }
-
-  return "border-zinc-200 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300";
+  if (value.includes("legacy")) return "Bitcoin Legacy";
+  if (value.includes("bitcoin") || value.includes("btc")) {
+    return humanize(network?.name ?? network?.id ?? "Bitcoin");
+  }
+  return humanize(network?.name ?? network?.id ?? "Network");
 }
 
-function DiagnosticBadge({ status, children }) {
+function eventForActivation(events, activation) {
+  const matches = events.filter(
+    (event) => parseActivation(event?.activation) === activation,
+  );
+  return matches[matches.length - 1] ?? null;
+}
+
+function Badge({ children, tone = "neutral" }) {
+  const tones = {
+    neutral:
+      "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    live:
+      "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+    error:
+      "border-pink-300 bg-pink-50 text-pink-700 dark:border-pink-900 dark:bg-pink-950/40 dark:text-pink-300",
+  };
+
   return (
-    <span
-      className={`inline-flex max-w-full items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium leading-4 ${diagnosticClass(status)}`}
-    >
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold ${tones[tone] || tones.neutral}`}>
       {children}
     </span>
   );
 }
 
-function DiagnosticValue({ label, value }) {
+function Value({ label, value, mono = false }) {
   return (
-    <div className="min-w-0 overflow-hidden">
-      <p className={`break-words text-[10px] font-medium uppercase tracking-wide ${MUTED} [overflow-wrap:anywhere]`}>
+    <div className="min-w-0 rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-950/60">
+      <p className={`text-[10px] font-semibold uppercase tracking-wide ${MUTED}`}>
         {label}
       </p>
-      <p className="mt-0.5 min-w-0 break-words text-xs font-medium [overflow-wrap:anywhere]">
-        {displayValue(value)}
+      <p className={`mt-1 break-words text-xs font-medium ${mono ? "font-mono" : ""}`}>
+        {value === null || value === undefined || value === "" ? "—" : String(value)}
       </p>
     </div>
   );
 }
 
-function CompactValue({ label, value, mono = false, title }) {
-  const text = displayValue(value);
-  const tip = title ? `${text} — ${title}` : text;
-  const valueClass = "mt-0.5 block truncate whitespace-nowrap text-xs font-medium";
+function ErrorText({ children }) {
+  if (!children) return null;
+  return (
+    <p role="status" className={`break-words text-xs leading-5 ${ERROR}`}>
+      {children}
+    </p>
+  );
+}
+
+function CopyButton({ value, label = "Copy" }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(String(value ?? ""));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
-    <div className="min-w-0 rounded-lg bg-zinc-50 px-2 py-1.5 text-center dark:bg-zinc-950/60">
-      <p className={`truncate whitespace-nowrap text-[10px] font-medium uppercase tracking-wide ${MUTED}`}>
-        {label}
-      </p>
-      {mono ? (
-        <code title={tip} className={`${valueClass} font-mono`}>
-          {text}
-        </code>
+    <button
+      type="button"
+      onClick={copy}
+      disabled={!value}
+      className="rounded-lg border border-zinc-200 px-2 py-1 text-[10px] font-semibold hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800"
+    >
+      {copied ? "Copied" : label}
+    </button>
+  );
+}
+
+function PersistentEvent({ event, activation, loading, error }) {
+  return (
+    <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/40">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold">Persistent event</p>
+          <p className={`mt-0.5 text-[10px] ${MUTED}`}>
+            Substrate event store · activation {activation}
+          </p>
+        </div>
+        <Badge tone={event ? "live" : error ? "error" : "neutral"}>
+          {loading ? "Loading" : event ? "Persisted" : error ? "Unavailable" : "No event"}
+        </Badge>
+      </div>
+
+      {error ? (
+        <div className="mt-2"><ErrorText>{error}</ErrorText></div>
+      ) : event ? (
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Value label="Kind" value={event.kind ?? event.type ?? "—"} />
+          <Value label="Activation" value={event.activation} />
+          <Value label="Dimension" value={event.dimension} />
+          <Value label="Structural value" value={event.structural_value} />
+          <Value label="Retained mass" value={event.retained_mass} />
+          <Value label="Depth objects" value={event.depth_objects} />
+          <div className="col-span-2 min-w-0 sm:col-span-3">
+            <Value label="Record" value={event.record ?? event.record_name ?? event.id ?? "—"} mono />
+          </div>
+        </div>
       ) : (
-        <p title={tip} className={valueClass}>
-          {text}
+        <p className={`mt-3 text-xs ${MUTED}`}>
+          No persisted event was returned for this activation.
         </p>
       )}
     </div>
   );
 }
 
-function ErrorMessage({ children }) {
-  if (!children) return null;
+const PAYLOAD_TYPES = {
+  0: { name: "Payload", priority: 0 },
+  1: { name: "Address", priority: 1 },
+  2: { name: "Wallet", priority: 2 },
+  3: { name: "Mempool", priority: 3 },
+};
 
-  return (
-    <p
-      role="status"
-      className={`min-w-0 break-words text-xs leading-5 ${ERROR_TEXT} [overflow-wrap:anywhere]`}
-    >
-      {children}
-    </p>
-  );
-}
+function payloadMetadata(transaction) {
+  const value = transaction?.payload_type;
+  if (typeof value === "number") return PAYLOAD_TYPES[value] ?? {
+    name: `Unknown (${value})`,
+    priority: value,
+  };
 
-function ObjectTable({ rows, columns = [] }) {
-  const normalized = rows.map((row) =>
-    isPlainObject(row) ? row : { value: row },
-  );
-
-  const keys = [...columns];
-
-  for (const row of normalized) {
-    for (const key of Object.keys(row)) {
-      if (!keys.includes(key)) keys.push(key);
-    }
+  if (value && typeof value === "object") {
+    const code = Number(value.code ?? value.priority);
+    return {
+      name: value.name ?? PAYLOAD_TYPES[code]?.name ?? "Unknown",
+      priority: Number.isFinite(code)
+        ? code
+        : value.priority ?? "—",
+    };
   }
 
-  const cols = keys.slice(0, 10);
-
-  if (normalized.length === 0 || cols.length === 0) return null;
-
-  const cell = (value) => (
-    <span className="[overflow-wrap:anywhere]">{displayValue(value)}</span>
-  );
-
-  return (
-    <div className="min-w-0">
-      <div className="hidden w-full min-w-0 overflow-x-auto sm:block">
-        <table className="w-full min-w-max border-collapse text-left text-xs">
-          <thead className="bg-zinc-100 text-[10px] uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-            <tr>
-              {cols.map((key) => (
-                <th key={key} className="whitespace-nowrap px-3 py-2 sm:px-4">
-                  {humanizeKey(key)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {normalized.map((row, index) => (
-              <tr key={index} className="align-top">
-                {cols.map((key) => (
-                  <td
-                    key={key}
-                    className="max-w-[260px] px-3 py-2 font-mono text-[10px] sm:px-4"
-                  >
-                    {cell(row[key])}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:hidden">
-        {normalized.map((row, index) => (
-          <div
-            key={index}
-            className="min-w-0 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
-          >
-            <dl className="grid grid-cols-1 gap-2">
-              {cols.map((key) => (
-                <div key={key} className="min-w-0">
-                  <dt className={`text-[10px] font-medium uppercase tracking-wide ${MUTED}`}>
-                    {humanizeKey(key)}
-                  </dt>
-                  <dd className="mt-0.5 min-w-0 text-xs font-medium">
-                    {cell(row[key])}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  return PAYLOAD_TYPES[0];
 }
 
-function ResponseFields({ data, omit = [], depth = 0 }) {
-  if (!isPlainObject(data)) return null;
+function TransactionCard({ transaction, index }) {
+  const [showRaw, setShowRaw] = useState(false);
+  const [showInputs, setShowInputs] = useState(false);
+  const [showOutputs, setShowOutputs] = useState(false);
 
-  const entries = Object.entries(data).filter(([key]) => !omit.includes(key));
-  const scalars = entries.filter(
-    ([, value]) => isScalar(value) || isPrimitiveArray(value),
-  );
-  const objects = entries.filter(([, value]) => isPlainObject(value));
-  const arrays = entries.filter(
-    ([, value]) => Array.isArray(value) && !isPrimitiveArray(value),
-  );
-
-  if (entries.length === 0) return null;
+  const metadata = payloadMetadata(transaction);
+  const inputs = Array.isArray(transaction.inputs) ? transaction.inputs : [];
+  const outputs = Array.isArray(transaction.outputs) ? transaction.outputs : [];
+  const raw = transaction.raw_transaction ?? transaction.raw_transaction_hex ?? "";
 
   return (
-    <div className="min-w-0 space-y-3">
-      {scalars.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
-          {scalars.map(([key, value]) => (
-            <DiagnosticValue key={key} label={humanizeKey(key)} value={value} />
-          ))}
+    <article className="min-w-0 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className={`text-[10px] font-semibold uppercase tracking-wide ${MUTED}`}>
+            Transaction {index + 1}
+          </p>
+          <p className="mt-1 break-all font-mono text-xs font-semibold">
+            {transaction.txid ?? transaction.tx_hash ?? "Unknown txid"}
+          </p>
+        </div>
+        <Badge tone="live">{metadata.name} · priority {metadata.priority}</Badge>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Value label="Inputs" value={transaction.input_count ?? inputs.length} />
+        <Value label="Outputs" value={transaction.output_count ?? outputs.length} />
+        <Value label="Witness" value={transaction.has_witness ? "Present" : "None"} />
+        <Value label="Fee mass" value={transaction.fee_mass ?? "—"} />
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={BUTTON} onClick={() => setShowInputs((v) => !v)}>
+          {showInputs ? "Hide inputs" : `Inputs (${inputs.length})`}
+        </button>
+        <button type="button" className={BUTTON} onClick={() => setShowOutputs((v) => !v)}>
+          {showOutputs ? "Hide outputs" : `Outputs (${outputs.length})`}
+        </button>
+        <button type="button" className={BUTTON} onClick={() => setShowRaw((v) => !v)}>
+          {showRaw ? "Hide raw transaction" : "Raw transaction"}
+        </button>
+      </div>
+
+      {showInputs && (
+        <div className="mt-3 space-y-2">
+          {inputs.length ? inputs.map((input, inputIndex) => (
+            <div key={`${input.previous_output_txid}-${input.previous_output_vout}-${inputIndex}`} className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold">Input {input.input_index ?? inputIndex}</p>
+                <Badge>{input.value_sat ?? input.value ?? "—"} sat</Badge>
+              </div>
+              <p className={`mt-2 break-all font-mono text-[10px] ${MUTED}`}>
+                {input.previous_output_txid ?? "—"}:{input.previous_output_vout ?? "—"}
+              </p>
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Value label="Sequence" value={input.sequence} />
+                <Value label="Previous output script" value={input.previous_output_script_pubkey ?? "—"} mono />
+                <Value label="ScriptSig" value={input.script_sig ?? "—"} mono />
+                <Value label="Witness items" value={Array.isArray(input.witness) ? input.witness.length : 0} />
+              </div>
+              {Array.isArray(input.witness) && input.witness.length > 0 && (
+                <details className="mt-2 rounded-lg border border-zinc-200 p-2 dark:border-zinc-800">
+                  <summary className="cursor-pointer text-[10px] font-semibold">
+                    Witness stack
+                  </summary>
+                  <div className="mt-2 space-y-1">
+                    {input.witness.map((item, witnessIndex) => (
+                      <div key={witnessIndex} className="break-all font-mono text-[10px]">
+                        <span className={MUTED}>[{witnessIndex}] </span>{item}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )) : <p className={`text-xs ${MUTED}`}>No input metadata was returned.</p>}
         </div>
       )}
 
-      {objects.map(([key, value]) => (
-        <details
-          key={key}
-          open={depth === 0 && Object.keys(value).length <= 6}
-          className="min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800"
-        >
-          <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold">
-            {humanizeKey(key)}
-            <span className={`ml-2 font-normal ${MUTED}`}>
-              {Object.keys(value).length} fields
-            </span>
-          </summary>
-          <div className="min-w-0 border-t border-zinc-200 p-3 dark:border-zinc-800">
-            {depth >= 2 ? (
-              <pre className="max-h-60 overflow-auto text-[10px] leading-4">
-                {safeJson(value)}
-              </pre>
-            ) : (
-              <ResponseFields data={value} depth={depth + 1} />
-            )}
-          </div>
-        </details>
-      ))}
+      {showOutputs && (
+        <div className="mt-3 space-y-2">
+          {outputs.length ? outputs.map((output, outputIndex) => (
+            <div key={`${output.vout ?? outputIndex}-${outputIndex}`} className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold">Output {output.vout ?? outputIndex}</p>
+                <Badge>{output.value_sat ?? output.value ?? "—"} sat</Badge>
+              </div>
+              <p className={`mt-2 break-all font-mono text-[10px] ${MUTED}`}>
+                {output.script_pubkey ?? "No script returned"}
+              </p>
+            </div>
+          )) : <p className={`text-xs ${MUTED}`}>No output metadata was returned.</p>}
+        </div>
+      )}
 
-      {arrays.map(([key, value]) => (
-        <details
-          key={key}
-          open
-          className="min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800"
-        >
-          <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold">
-            {humanizeKey(key)}
-            <span className={`ml-2 font-normal ${MUTED}`}>
-              {value.length} items
-            </span>
-          </summary>
-          <div className="min-w-0 border-t border-zinc-200 p-2 dark:border-zinc-800">
-            <ObjectTable rows={value} />
+      {showRaw && (
+        <div className="mt-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold">Consensus transaction bytes</p>
+            <CopyButton value={raw} />
           </div>
-        </details>
-      ))}
+          <p className={`mt-2 break-all font-mono text-[10px] leading-5 ${MUTED}`}>
+            {raw || "Raw transaction bytes were not returned."}
+          </p>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function MempoolPanel({
+  open,
+  onToggle,
+  data,
+  loading,
+  error,
+  onRefresh,
+}) {
+  const transactions = Array.isArray(data?.transactions)
+    ? data.transactions
+    : [];
+
+  return (
+    <div className="mt-4 overflow-hidden rounded-xl border border-emerald-200 dark:border-emerald-900/70">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex min-h-12 w-full items-center justify-between gap-3 bg-emerald-50/70 px-3 py-2.5 text-left transition hover:bg-emerald-50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40"
+      >
+        <span className="min-w-0">
+          <span className="block text-xs font-semibold">Inbound memory pool</span>
+          <span className={`mt-0.5 block text-[10px] ${MUTED}`}>
+            Live miner memory · Receive flow · hardware inbound
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {data && <Badge tone="live">{data.count ?? transactions.length} tx</Badge>}
+          <span className="text-sm">{open ? "−" : "+"}</span>
+        </span>
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-emerald-200 p-3 dark:border-emerald-900/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={loading ? "neutral" : error ? "error" : "live"}>
+                {loading ? "Reading miner" : error ? "Unavailable" : "Live source"}
+              </Badge>
+              <span className={`text-[10px] ${MUTED}`}>
+                {data?.flow ?? FLOW} · {transactions.length} transactions
+              </span>
+            </div>
+            <button type="button" onClick={onRefresh} disabled={loading} className={BUTTON}>
+              {loading ? "Loading…" : "Refresh pool"}
+            </button>
+          </div>
+
+          {error && <ErrorText>{error}</ErrorText>}
+
+          {loading && !data && (
+            <p className={`py-5 text-center text-xs ${MUTED}`}>
+              Reading transactions from the selected running miner…
+            </p>
+          )}
+
+          {!loading && !error && transactions.length === 0 && data && (
+            <p className={`py-5 text-center text-xs ${MUTED}`}>
+              The selected inbound miner currently has no in-memory transactions.
+            </p>
+          )}
+
+          {transactions.map((transaction, index) => (
+            <TransactionCard
+              key={transaction.txid ?? transaction.tx_hash ?? index}
+              transaction={transaction}
+              index={index}
+            />
+          ))}
+
+          {data?.source && (
+            <p className={`text-[10px] ${MUTED}`}>
+              Source: {data.source}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function getEventKey(event, index) {
-  const record = event?.record ?? event?.record_name ?? event?.id ?? "";
-  const kind = event?.kind ?? event?.type ?? "event";
-  const activation = event?.activation ?? "";
-  const dimension = event?.dimension ?? "";
+function NetworkCard({
+  network,
+  selected,
+  onSelect,
+  event,
+  activation,
+  eventLoading,
+  eventError,
+  mempoolOpen,
+  onToggleMempool,
+  mempoolData,
+  mempoolLoading,
+  mempoolError,
+  onRefreshMempool,
+  runtimeLoading,
+  runtimeStatus,
+  runtimeError,
+  onStart,
+}) {
+  const label = chainLabel(network);
+  const identifier = pathIdentifier(network);
+  const id = networkId(network);
+  const bitcoin = /bitcoin|btc/i.test(`${label} ${id}`);
 
-  return record || activation || dimension
-    ? `${kind}-${activation}-${dimension}-${record}`
-    : `${kind}-${index}`;
-}
+  return (
+    <article
+      className={`min-w-0 rounded-2xl border p-3 transition sm:p-4 ${
+        selected
+          ? "border-emerald-400 bg-emerald-50/30 shadow-sm ring-1 ring-emerald-400/30 dark:border-emerald-800 dark:bg-emerald-950/10"
+          : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-pressed={selected}
+          className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">{label}</span>
+            {selected && <Badge tone="live">Selected path</Badge>}
+          </span>
+          <span className={`mt-1 block break-all font-mono text-[10px] ${MUTED}`}>
+            {id || identifier}
+          </span>
+        </button>
 
-function updateSubstrateQuery(name) {
-  if (typeof window === "undefined") return;
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Badge>{network.coin !== undefined ? `Coin ${network.coin}` : "Network path"}</Badge>
+          <button type="button" onClick={onSelect} className={selected ? BUTTON_PRIMARY : BUTTON}>
+            {selected ? "Selected" : "Select"}
+          </button>
+        </div>
+      </div>
 
-  const url = new URL(window.location.href);
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Value label="Network ID" value={id || "—"} mono />
+        <Value label="Purpose" value={network.purpose ?? "—"} />
+        <Value label="Derivation path" value={identifier || "—"} mono />
+      </div>
 
-  if (name) url.searchParams.set(SUBSTRATE_QUERY_KEY, name);
-  else url.searchParams.delete(SUBSTRATE_QUERY_KEY);
+      <PersistentEvent
+        event={event}
+        activation={activation}
+        loading={eventLoading}
+        error={eventError}
+      />
 
-  window.history.replaceState({}, "", url);
-}
+      {bitcoin && (
+        <>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Badge tone={runtimeStatus?.running ? "live" : "neutral"}>
+                {runtimeStatus?.running ? "Inbound running" : "Inbound not confirmed"}
+              </Badge>
+              {runtimeStatus?.flow && (
+                <span className={`text-[10px] ${MUTED}`}>{runtimeStatus.flow}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onStart}
+              disabled={runtimeLoading || runtimeStatus?.running === true}
+              className={BUTTON}
+            >
+              {runtimeLoading
+                ? "Starting…"
+                : runtimeStatus?.running
+                  ? "Running"
+                  : "Start inbound"}
+            </button>
+          </div>
+          {runtimeError && <div className="mt-2"><ErrorText>{runtimeError}</ErrorText></div>}
 
-function getSubstrateQuery() {
-  if (typeof window === "undefined") return "";
-
-  return new URLSearchParams(window.location.search).get(SUBSTRATE_QUERY_KEY) ?? "";
-}
-
-function resolvePreferredSubstrate(entries, preferred, current) {
-  const names = entries.map(getSubstrateName).filter(Boolean);
-
-  if (preferred && names.includes(preferred)) return preferred;
-  if (current && names.includes(current)) return current;
-
-  return names[0] || "";
+          <MempoolPanel
+            open={mempoolOpen}
+            onToggle={onToggleMempool}
+            data={mempoolData}
+            loading={mempoolLoading}
+            error={mempoolError}
+            onRefresh={onRefreshMempool}
+          />
+        </>
+      )}
+    </article>
+  );
 }
 
 export default function NetworkPage() {
   const [networks, setNetworks] = useState([]);
   const [substrates, setSubstrates] = useState([]);
-  const [selectedPath, setSelectedPath] = useState("");
   const [selectedSubstrate, setSelectedSubstrate] = useState("");
   const [selectedActivation, setSelectedActivation] = useState(0);
+  const [selectedPath, setSelectedPath] = useState("");
 
   const [substrateState, setSubstrateState] = useState(null);
   const [eventStore, setEventStore] = useState(null);
-
-  const [observation, setObservation] = useState(null);
-  const [observationList, setObservationList] = useState([]);
-  const [observationScope, setObservationScope] = useState("");
-  const [observationStale, setObservationStale] = useState(false);
-  const [observationNotice, setObservationNotice] = useState("");
-  const [observationLoading, setObservationLoading] = useState(false);
-  const [observationActionLoading, setObservationActionLoading] = useState(false);
-  const [observationError, setObservationError] = useState("");
-  const [lastObservationCheck, setLastObservationCheck] = useState(null);
-
-  const [networkLoading, setNetworkLoading] = useState(true);
-  const [substrateLoading, setSubstrateLoading] = useState(true);
-  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
-  const [networkError, setNetworkError] = useState("");
-  const [substrateListError, setSubstrateListError] = useState("");
   const [stateError, setStateError] = useState("");
-  const [eventStoreError, setEventStoreError] = useState("");
-  const [stateStatus, setStateStatus] = useState("unknown");
-  const [eventStoreStatus, setEventStoreStatus] = useState("unknown");
-  const [lastNetworkCheck, setLastNetworkCheck] = useState(null);
-  const [lastSubstrateCheck, setLastSubstrateCheck] = useState(null);
-  const [lastDiagnosticsCheck, setLastDiagnosticsCheck] = useState(null);
+  const [eventError, setEventError] = useState("");
+  const [networkError, setNetworkError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [lastRefresh, setLastRefresh] = useState(null);
 
-  const networkRequestRef = useRef(null);
-  const substrateRequestRef = useRef(null);
-  const diagnosticsRequestRef = useRef(null);
-  const observationRequestRef = useRef(null);
+  const [expandedMempools, setExpandedMempools] = useState({});
+  const [mempools, setMempools] = useState({});
+  const [mempoolLoading, setMempoolLoading] = useState({});
+  const [mempoolErrors, setMempoolErrors] = useState({});
 
-  const networkRequestIdRef = useRef(0);
-  const substrateRequestIdRef = useRef(0);
-  const diagnosticsRequestIdRef = useRef(0);
-  const observationRequestIdRef = useRef(0);
+  const [runtimeStatuses, setRuntimeStatuses] = useState({});
+  const [runtimeLoading, setRuntimeLoading] = useState({});
+  const [runtimeErrors, setRuntimeErrors] = useState({});
 
-  const observationScopeRef = useRef("");
-  const observationDataRef = useRef(null);
-  const observationMutationRef = useRef(0);
-  const observationHoldRef = useRef({ scope: "", until: 0, running: false });
-
-  const diagnosticsSubstrateRef = useRef("");
-  const observationContextRef = useRef("");
-  const requestedSubstrateRef = useRef(null);
-  const selectedSubstrateRef = useRef("");
-  const selectedPathRef = useRef("");
-  const selectedActivationRef = useRef(0);
-  const activationInitializedRef = useRef(false);
-
-  useEffect(() => {
-    if (requestedSubstrateRef.current === null) {
-      requestedSubstrateRef.current = getSubstrateQuery();
-    }
-  }, []);
-
-  useEffect(() => {
-    selectedSubstrateRef.current = selectedSubstrate;
-  }, [selectedSubstrate]);
-
-  useEffect(() => {
-    selectedPathRef.current = selectedPath;
-  }, [selectedPath]);
-
-  useEffect(() => {
-    selectedActivationRef.current = selectedActivation;
-  }, [selectedActivation]);
-
-  const setActivationSynced = useCallback((value) => {
-    const next = parseActivation(value);
-    selectedActivationRef.current = next;
-    setSelectedActivation(next);
-  }, []);
-
-  const resetObservation = useCallback((scope) => {
-    observationScopeRef.current = scope;
-    observationDataRef.current = null;
-    observationHoldRef.current = { scope: "", until: 0, running: false };
-
-    setObservationScope(scope);
-    setObservation(null);
-    setObservationList([]);
-    setObservationStale(false);
-    setObservationNotice("");
-  }, []);
-
-  const claimObservationScope = useCallback(
-    (scope) => {
-      if (observationScopeRef.current === scope) return;
-
-      resetObservation(scope);
-      setObservationError("");
-    },
-    [resetObservation],
-  );
-
-  const commitObservation = useCallback((scope, value) => {
-    observationScopeRef.current = scope;
-    observationDataRef.current = value;
-    setObservationScope(scope);
-    setObservation(value);
-  }, []);
-
-  const loadNetworks = useCallback(async ({ silent = false } = {}) => {
-    networkRequestRef.current?.abort();
-
-    const requestId = ++networkRequestIdRef.current;
-    const controller = new AbortController();
-    networkRequestRef.current = controller;
-
-    if (!silent) {
-      setNetworkLoading(true);
-      setNetworkError("");
-    }
-
-    try {
-      const result = await apiRequest("/networks", controller.signal);
-
-      if (requestId !== networkRequestIdRef.current) return;
-
-      const entries = normalizeEntries(result, ["networks"]).filter((entry) =>
-        getPathIdentifier(entry),
-      );
-
-      setNetworks(entries);
-      setLastNetworkCheck(new Date());
-
-      const current = selectedPathRef.current;
-      const stillValid =
-        current && entries.some((entry) => getPathIdentifier(entry) === current);
-
-      const next = stillValid
-        ? current
-        : entries.length
-          ? getPathIdentifier(entries[0])
-          : "";
-
-      if (next !== current) {
-        selectedPathRef.current = next;
-        setSelectedPath(next);
-      }
-
-      setNetworkError("");
-    } catch (error) {
-      if (
-        error?.name === "AbortError" ||
-        requestId !== networkRequestIdRef.current
-      ) {
-        return;
-      }
-
-      setNetworkError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load registered network paths.",
-      );
-    } finally {
-      if (requestId === networkRequestIdRef.current && !silent) {
-        setNetworkLoading(false);
-      } else if (requestId === networkRequestIdRef.current && silent) {
-        setNetworkLoading(false);
-      }
-    }
-  }, []);
-
-  const loadSubstrates = useCallback(async ({ silent = false } = {}) => {
-    substrateRequestRef.current?.abort();
-
-    const requestId = ++substrateRequestIdRef.current;
-    const controller = new AbortController();
-    substrateRequestRef.current = controller;
-
-    if (!silent) {
-      setSubstrateLoading(true);
-      setSubstrateListError("");
-    }
-
-    try {
-      const result = await apiRequest("/wallets", controller.signal);
-
-      if (requestId !== substrateRequestIdRef.current) return;
-
-      const entries = normalizeEntries(result, ["substrates"]).filter(
-        (entry) => getSubstrateName(entry),
-      );
-
-      setSubstrates(entries);
-      setLastSubstrateCheck(new Date());
-
-      const preferred =
-        requestedSubstrateRef.current === null
-          ? ""
-          : requestedSubstrateRef.current;
-
-      const resolved = resolvePreferredSubstrate(
-        entries,
-        preferred,
-        selectedSubstrateRef.current,
-      );
-
-      if (requestedSubstrateRef.current !== null) {
-        requestedSubstrateRef.current = "";
-      }
-
-      if (resolved !== selectedSubstrateRef.current) {
-        selectedSubstrateRef.current = resolved;
-        setSelectedSubstrate(resolved);
-        updateSubstrateQuery(resolved);
-      }
-
-      setSubstrateListError("");
-    } catch (error) {
-      if (
-        error?.name === "AbortError" ||
-        requestId !== substrateRequestIdRef.current
-      ) {
-        return;
-      }
-
-      setSubstrateListError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load persisted substrates.",
-      );
-    } finally {
-      if (requestId === substrateRequestIdRef.current) {
-        setSubstrateLoading(false);
-      }
-    }
-  }, []);
-
-  const loadHostDiagnostics = useCallback(
-    async (name, { silent = false } = {}) => {
-      if (!name) {
-        diagnosticsRequestRef.current?.abort();
-        diagnosticsRequestIdRef.current += 1;
-        diagnosticsSubstrateRef.current = "";
-
-        setSubstrateState(null);
-        setEventStore(null);
-        setStateStatus("unknown");
-        setEventStoreStatus("unknown");
-        setStateError("");
-        setEventStoreError("");
-        setDiagnosticsLoading(false);
-        return;
-      }
-
-      diagnosticsRequestRef.current?.abort();
-
-      const requestId = ++diagnosticsRequestIdRef.current;
-      diagnosticsSubstrateRef.current = name;
-
-      const controller = new AbortController();
-      diagnosticsRequestRef.current = controller;
-
-      const isCurrent = () =>
-        requestId === diagnosticsRequestIdRef.current &&
-        diagnosticsSubstrateRef.current === name &&
-        selectedSubstrateRef.current === name;
-
-      if (!silent) {
-        setSubstrateState(null);
-        setEventStore(null);
-        setStateError("");
-        setEventStoreError("");
-        setStateStatus("checking");
-        setEventStoreStatus("checking");
-        setDiagnosticsLoading(true);
-      }
-
-      const encodedName = encodeURIComponent(name);
-
-      try {
-        const [stateResult, eventsResult] = await Promise.allSettled([
-          apiRequest(`/wallets/${encodedName}`, controller.signal),
-          apiRequest(`/wallets/${encodedName}/events`, controller.signal),
-        ]);
-
-        if (!isCurrent()) return;
-
-        const stateAborted =
-          stateResult.status === "rejected" &&
-          stateResult.reason?.name === "AbortError";
-
-        const eventsAborted =
-          eventsResult.status === "rejected" &&
-          eventsResult.reason?.name === "AbortError";
-
-        if (stateAborted || eventsAborted) return;
-
-        if (stateResult.status === "fulfilled") {
-          setSubstrateState(stateResult.value);
-          setStateStatus("live");
-          setStateError("");
-        } else {
-          setStateStatus("error");
-          setStateError(
-            stateResult.reason instanceof Error
-              ? stateResult.reason.message
-              : "Persisted substrate state could not be read.",
-          );
-        }
-
-        if (eventsResult.status === "fulfilled") {
-          const result = eventsResult.value;
-          const events = normalizeEntries(result, ["events"]);
-
-          setEventStore({ ...result, events });
-          setEventStoreStatus("live");
-          setEventStoreError("");
-
-          const unique = Array.from(
-            new Set(events.map((event) => parseActivation(event?.activation))),
-          );
-          const current = selectedActivationRef.current;
-
-          if (!activationInitializedRef.current && unique.length > 0) {
-            activationInitializedRef.current = true;
-            setActivationSynced(Math.max(...unique));
-          } else if (!silent && unique.length > 0 && !unique.includes(current)) {
-            setActivationSynced(Math.max(...unique));
-          }
-        } else {
-          setEventStoreStatus("error");
-          setEventStoreError(
-            eventsResult.reason instanceof Error
-              ? eventsResult.reason.message
-              : "Persistent event store could not be read.",
-          );
-        }
-
-        setLastDiagnosticsCheck(new Date());
-      } finally {
-        if (isCurrent() && !silent) setDiagnosticsLoading(false);
-      }
-    },
-    [setActivationSynced],
-  );
+  const requestRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const mempoolControllersRef = useRef(new Map());
 
   const selectedNetwork = useMemo(
-    () =>
-      networks.find((entry) => getPathIdentifier(entry) === selectedPath) ?? null,
+    () => networks.find((entry) => pathIdentifier(entry) === selectedPath) ?? null,
     [networks, selectedPath],
   );
 
-  const selectedNetworkId = selectedNetwork ? getNetworkId(selectedNetwork) : "";
-  const observationHasNetworkContext = Boolean(selectedNetwork);
-
-  const loadObservation = useCallback(
-    async ({ silent = false } = {}) => {
-      const name = selectedSubstrateRef.current;
-      const networkId = selectedNetworkId;
-      const activation = selectedActivationRef.current;
-      const pathId = selectedPathRef.current;
-
-      observationRequestRef.current?.abort();
-
-      if (!name || !networkId || !pathId) {
-        observationRequestIdRef.current += 1;
-        observationContextRef.current = "";
-        resetObservation("");
-        setObservationError("");
-        setObservationLoading(false);
-        return;
-      }
-
-      const requestId = ++observationRequestIdRef.current;
-      const mutationVersion = observationMutationRef.current;
-      const contextKey = buildScopeKey(name, activation, networkId, pathId);
-
-      observationContextRef.current = contextKey;
-      claimObservationScope(contextKey);
-
-      const controller = new AbortController();
-      observationRequestRef.current = controller;
-
-      const isCurrent = () =>
-        requestId === observationRequestIdRef.current &&
-        mutationVersion === observationMutationRef.current &&
-        observationContextRef.current === contextKey &&
-        selectedSubstrateRef.current === name &&
-        selectedPathRef.current === pathId &&
-        selectedActivationRef.current === activation;
-
-      if (!silent) setObservationError("");
-      setObservationLoading(true);
-
-      const encodedName = encodeURIComponent(name);
-      const encodedNetwork = encodeURIComponent(networkId);
-      const basePath = `/wallets/${encodedName}/activations/${activation}`;
-
-      try {
-        const results = await fetchObservationData(
-          basePath,
-          encodedNetwork,
-          controller.signal,
-        );
-        const statusResult = results.status;
-        const listResult = results.pipelines;
-
-        if (!isCurrent()) return;
-
-        const statusAborted =
-          statusResult.status === "rejected" &&
-          statusResult.reason?.name === "AbortError";
-
-        const listAborted =
-          listResult.status === "rejected" &&
-          listResult.reason?.name === "AbortError";
-
-        if (statusAborted || listAborted) return;
-
-        if (listResult.status === "fulfilled") {
-          setObservationList(
-            normalizeEntries(listResult.value, ["pipelines", "observations"]),
-          );
-        }
-
-        const previous = observationDataRef.current;
-
-        if (statusResult.status === "fulfilled") {
-          const payload = statusResult.value;
-          const hasPayload =
-            isPlainObject(payload) && Object.keys(payload).length > 0;
-
-          const hold = observationHoldRef.current;
-          const held = hold.scope === contextKey && Date.now() < hold.until;
-
-          const contradictsHold =
-            held &&
-            hasPayload &&
-            payload.running !== undefined &&
-            Boolean(payload.running) !== hold.running;
-
-          if (!hasPayload) {
-            if (previous) setObservationStale(true);
-          } else if (!contradictsHold) {
-            observationDataRef.current = payload;
-            setObservation(payload);
-            setObservationStale(false);
-            setObservationNotice("");
-          }
-
-          setObservationError("");
-        } else {
-          const error = statusResult.reason;
-          const message =
-            error instanceof Error
-              ? error.message
-              : "Observation status unavailable.";
-
-          const notFound =
-            message.includes("[HTTP 404]") ||
-            message.toLowerCase().includes("no live") ||
-            message.toLowerCase().includes("not found");
-
-          if (previous) setObservationStale(true);
-          setObservationError(notFound ? "" : message);
-        }
-
-        setLastObservationCheck(new Date());
-      } catch (error) {
-        if (error?.name === "AbortError" || !isCurrent()) return;
-
-        if (observationDataRef.current) setObservationStale(true);
-
-        setObservationError(
-          error instanceof Error
-            ? error.message
-            : "Observation status unavailable.",
-        );
-      } finally {
-        if (isCurrent()) setObservationLoading(false);
-      }
-    },
-    [selectedNetworkId, claimObservationScope, resetObservation],
-  );
-
-  const startObservation = useCallback(async () => {
-    const name = selectedSubstrateRef.current;
-    const activation = selectedActivationRef.current;
-    const pathId = selectedPathRef.current;
-    const networkId = selectedNetworkId;
-
-    const pathHint = selectedNetwork
-      ? getPathIdentifier(selectedNetwork)
-      : pathId;
-
-    if (!name || !networkId) return;
-
-    const scope = buildScopeKey(name, activation, networkId, pathId);
-
-    observationMutationRef.current += 1;
-    const mutationVersion = observationMutationRef.current;
-
-    observationRequestRef.current?.abort();
-    observationRequestIdRef.current += 1;
-
-    setObservationLoading(false);
-    claimObservationScope(scope);
-    setObservationActionLoading(true);
-    setObservationError("");
-    setObservationNotice("Starting bit-miner");
-
-    const stillSameScope = () =>
-      mutationVersion === observationMutationRef.current &&
-      selectedSubstrateRef.current === name &&
-      selectedActivationRef.current === activation &&
-      selectedPathRef.current === pathId;
-
-    const basePath =
-      `/wallets/${encodeURIComponent(name)}/activations/${activation}`;
-
-    const encodedNetwork = encodeURIComponent(networkId);
-
-    try {
-      // 1. POST …/networks/:network/observation → start_bitminer.
-      //    Response: { pid, already_running, message }. It does NOT carry
-      //    `running`, so it is only an acceptance, not proof of liveness.
-      const started = await apiRequest(
-        `${basePath}/networks/${encodedNetwork}/observation`,
-        undefined,
-        {
-          method: "POST",
-          body: pathHint ? { path: pathHint } : {},
-        },
-      );
-
-      if (!stillSameScope()) return;
-
-      const accepted =
-        isPlainObject(started) &&
-        (
-          started.already_running === true ||
-          (
-            Number.isInteger(started.pid) &&
-            started.pid > 0
-          )
-        );
-
-      if (!accepted) {
-        throw new Error(
-          started?.message ||
-            "The API did not confirm that bit-miner was started.",
-        );
-      }
-
-      // Keep the POST response, but leave `running` unconfirmed until GET
-      // status says otherwise.
-      const acceptedState = {
-        ...started,
-        substrate: name,
-        activation,
-        network: networkId,
-        running: null,
-        path: pathHint || null,
-        clips: [],
-      };
-
-      commitObservation(scope, acceptedState);
-      setObservationStale(false);
-      setObservationNotice("Process accepted · checking status");
-
-      // 2. GET status (and the activation observation list) to verify the
-      //    process is actually alive.
-      const results = await fetchObservationData(
-        basePath,
-        encodedNetwork,
-      );
-
-      if (!stillSameScope()) return;
-
-      const status =
-        results.status.status === "fulfilled" &&
-        isPlainObject(results.status.value)
-          ? results.status.value
-          : null;
-
-      const finalObservation = status
-        ? {
-            ...acceptedState,
-            ...status,
-            path: status.path || acceptedState.path,
-          }
-        : acceptedState;
-
-      commitObservation(scope, finalObservation);
-
-      if (results.pipelines.status === "fulfilled") {
-        setObservationList(
-          normalizeEntries(
-            results.pipelines.value,
-            ["pipelines", "observations"],
-          ),
-        );
-      }
-
-      if (status?.running === true) {
-        setObservationNotice(
-          results.pipelines.status === "rejected"
-            ? "Bit-miner running · observation list unavailable"
-            : "Bit-miner running · status confirmed",
-        );
-
-        setObservationError("");
-      } else if (status?.running === false) {
-        setObservationNotice("Process exited · not running");
-
-        setObservationError(
-          "The API accepted the launch, but bit-miner is no longer running. Check the qtm-api process logs for the miner's startup error.",
-        );
-      } else {
-        setObservationNotice("Launch accepted · status unavailable");
-
-        setObservationError(
-          results.status.status === "rejected"
-            ? results.status.reason?.message ||
-                "Unable to verify the bit-miner process."
-            : "The API did not return a valid process status.",
-        );
-      }
-
-      observationHoldRef.current = {
-        scope,
-        until: Date.now() + MUTATION_HOLD_MS,
-        running: status?.running === true,
-      };
-
-      setObservationStale(false);
-      setLastObservationCheck(new Date());
-    } catch (error) {
-      if (error?.name === "AbortError" || !stillSameScope()) return;
-
-      setObservationError(
-        error instanceof Error
-          ? error.message
-          : "Unable to start bit-miner.",
-      );
-
-      setObservationNotice("");
-    } finally {
-      if (mutationVersion === observationMutationRef.current) {
-        setObservationActionLoading(false);
-      }
-    }
-  }, [
-    selectedNetwork,
-    selectedNetworkId,
-    claimObservationScope,
-    commitObservation,
-  ]);
-
-  useEffect(() => {
-    loadNetworks();
-    loadSubstrates();
-
-    return () => {
-      networkRequestRef.current?.abort();
-      substrateRequestRef.current?.abort();
-      diagnosticsRequestRef.current?.abort();
-      observationRequestRef.current?.abort();
-
-      networkRequestIdRef.current += 1;
-      substrateRequestIdRef.current += 1;
-      diagnosticsRequestIdRef.current += 1;
-      observationRequestIdRef.current += 1;
-    };
-  }, [loadNetworks, loadSubstrates]);
-
-  useEffect(() => {
-    if (!selectedSubstrate) {
-      diagnosticsRequestRef.current?.abort();
-      diagnosticsRequestIdRef.current += 1;
-      diagnosticsSubstrateRef.current = "";
-      activationInitializedRef.current = false;
-
-      setSubstrateState(null);
-      setEventStore(null);
-      setStateStatus("unknown");
-      setEventStoreStatus("unknown");
-      setStateError("");
-      setEventStoreError("");
-      setDiagnosticsLoading(false);
-      return undefined;
-    }
-
-    activationInitializedRef.current = false;
-    loadHostDiagnostics(selectedSubstrate);
-
-    return () => diagnosticsRequestRef.current?.abort();
-  }, [selectedSubstrate, loadHostDiagnostics]);
-
-  useEffect(() => {
-    loadObservation();
-
-    return () => observationRequestRef.current?.abort();
-  }, [
-    selectedSubstrate,
-    selectedPath,
-    selectedActivation,
-    selectedNetworkId,
-    loadObservation,
-  ]);
-
-  useEffect(() => {
-    if (!autoRefresh) return undefined;
-
-    const interval = setInterval(() => {
-      loadNetworks({ silent: true });
-      loadSubstrates({ silent: true });
-
-      if (selectedSubstrateRef.current) {
-        loadHostDiagnostics(selectedSubstrateRef.current, { silent: true });
-      }
-
-      loadObservation({ silent: true });
-    }, REFRESH_INTERVAL_MS);
-
-    return () => clearInterval(interval);
-  }, [
-    autoRefresh,
-    loadNetworks,
-    loadSubstrates,
-    loadHostDiagnostics,
-    loadObservation,
-  ]);
-
   const persistedEvents = eventStore?.events ?? [];
-  const runtime = eventStore?.runtime ?? null;
 
   const activationOptions = useMemo(() => {
     const values = new Set();
-
-    const host = substrates.find(
-      (entry) => getSubstrateName(entry) === selectedSubstrate,
-    );
-
-    values.add(parseActivation(host?.activations));
+    values.add(parseActivation(substrates.find(
+      (entry) => substrateName(entry) === selectedSubstrate,
+    )?.activations));
 
     for (const event of persistedEvents) {
       values.add(parseActivation(event?.activation));
     }
 
     values.add(selectedActivation);
-
-    return Array.from(values)
-      .filter(Number.isFinite)
-      .sort((a, b) => a - b);
+    return [...values].filter(Number.isFinite).sort((a, b) => a - b);
   }, [substrates, selectedSubstrate, persistedEvents, selectedActivation]);
 
-  const refreshAll = () => {
-    loadNetworks({ silent: true });
-    loadSubstrates({ silent: true });
+  const scopeKey = useCallback(
+    (network) =>
+      `${selectedSubstrate}:${selectedActivation}:${networkId(network)}:${FLOW}`,
+    [selectedSubstrate, selectedActivation],
+  );
 
-    if (selectedSubstrateRef.current) {
-      loadHostDiagnostics(selectedSubstrateRef.current, { silent: true });
+  const loadBase = useCallback(async ({ silent = false } = {}) => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
+    if (!silent) setLoading(true);
+    setNetworkError("");
+    setStateError("");
+    setEventError("");
+
+    try {
+      const [networkResult, substrateResult] = await Promise.all([
+        apiRequest("/networks", { signal: controller.signal }),
+        apiRequest("/wallets", { signal: controller.signal }),
+      ]);
+
+      if (requestId !== requestIdRef.current) return;
+
+      const nextNetworks = entriesOf(networkResult, ["networks"]);
+      const nextSubstrates = entriesOf(substrateResult, ["substrates"]);
+
+      setNetworks(nextNetworks);
+      setSubstrates(nextSubstrates);
+
+      const currentSubstrate = selectedSubstrate;
+      const validSubstrate = nextSubstrates.some(
+        (entry) => substrateName(entry) === currentSubstrate,
+      );
+      const nextSubstrate = validSubstrate
+        ? currentSubstrate
+        : substrateName(nextSubstrates[0]);
+
+      if (nextSubstrate && nextSubstrate !== currentSubstrate) {
+        setSelectedSubstrate(nextSubstrate);
+      }
+
+      const currentPath = selectedPath;
+      const validPath = nextNetworks.some(
+        (entry) => pathIdentifier(entry) === currentPath,
+      );
+      if (!validPath && nextNetworks.length) {
+        setSelectedPath(pathIdentifier(nextNetworks[0]));
+      }
+
+      setLastRefresh(new Date());
+    } catch (error) {
+      if (error?.name !== "AbortError" && requestId === requestIdRef.current) {
+        setNetworkError(error.message || "Unable to load network paths.");
+      }
+    } finally {
+      if (requestId === requestIdRef.current) setLoading(false);
+    }
+  }, [selectedSubstrate, selectedPath]);
+
+  const loadPersistentData = useCallback(async (name) => {
+    if (!name) {
+      setSubstrateState(null);
+      setEventStore(null);
+      return;
     }
 
-    loadObservation({ silent: true });
-  };
+    const encoded = encodeURIComponent(name);
+    const [stateResult, eventsResult] = await Promise.allSettled([
+      apiRequest(`/wallets/${encoded}`),
+      apiRequest(`/wallets/${encoded}/events`),
+    ]);
 
-  const handleSubstrateChange = (event) => {
-    const name = event.target.value;
+    if (stateResult.status === "fulfilled") {
+      setSubstrateState(stateResult.value);
+      setStateError("");
+    } else {
+      setStateError(stateResult.reason?.message || "Persistent state unavailable.");
+    }
 
-    diagnosticsRequestRef.current?.abort();
-    diagnosticsRequestIdRef.current += 1;
-    diagnosticsSubstrateRef.current = name;
+    if (eventsResult.status === "fulfilled") {
+      const events = entriesOf(eventsResult.value, ["events"]);
+      setEventStore({ ...eventsResult.value, events });
+      setEventError("");
+      const activations = events.map((event) => parseActivation(event.activation));
+      if (activations.length) {
+        setSelectedActivation((current) =>
+          Math.max(current, ...activations),
+        );
+      }
+    } else {
+      setEventError(eventsResult.reason?.message || "Persistent event store unavailable.");
+    }
+  }, []);
 
-    observationRequestRef.current?.abort();
-    observationRequestIdRef.current += 1;
-    observationContextRef.current = "";
+  const fetchMempool = useCallback(async (network, { silent = false } = {}) => {
+    const id = networkId(network);
+    if (!selectedSubstrate || !id) return;
 
-    requestedSubstrateRef.current = "";
-    selectedSubstrateRef.current = name;
-    activationInitializedRef.current = false;
+    const key = scopeKey(network);
+    mempoolControllersRef.current.get(key)?.abort();
 
-    setSelectedSubstrate(name);
-    updateSubstrateQuery(name);
+    const controller = new AbortController();
+    mempoolControllersRef.current.set(key, controller);
 
-    setSubstrateState(null);
-    setEventStore(null);
-    setStateError("");
-    setEventStoreError("");
-    setStateStatus(name ? "checking" : "unknown");
-    setEventStoreStatus(name ? "checking" : "unknown");
+    setMempoolErrors((current) => ({ ...current, [key]: "" }));
+    if (!silent) setMempoolLoading((current) => ({ ...current, [key]: true }));
 
-    resetObservation("");
-    setObservationError("");
-    setObservationLoading(false);
-  };
+    const path =
+      `/wallets/${encodeURIComponent(selectedSubstrate)}` +
+      `/activations/${selectedActivation}` +
+      `/networks/${encodeURIComponent(id)}/mempool?flow=${encodeURIComponent(FLOW)}`;
 
-  const handlePathSelect = (identifier) => {
-    if (identifier === selectedPathRef.current) return;
+    try {
+      const result = await apiRequest(path, { signal: controller.signal });
+      if (mempoolControllersRef.current.get(key) !== controller) return;
 
-    selectedPathRef.current = identifier;
-    observationRequestRef.current?.abort();
-    observationRequestIdRef.current += 1;
-    observationContextRef.current = "";
+      setMempools((current) => ({ ...current, [key]: result }));
+      setMempoolErrors((current) => ({ ...current, [key]: "" }));
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      if (mempoolControllersRef.current.get(key) !== controller) return;
 
-    setSelectedPath(identifier);
-    resetObservation("");
-    setObservationError("");
-    setObservationLoading(false);
-  };
+      setMempoolErrors((current) => ({
+        ...current,
+        [key]: error.message || "Unable to read the inbound miner mempool.",
+      }));
+    } finally {
+      if (mempoolControllersRef.current.get(key) === controller) {
+        mempoolControllersRef.current.delete(key);
+        setMempoolLoading((current) => ({ ...current, [key]: false }));
+      }
+    }
+  }, [selectedSubstrate, selectedActivation, scopeKey]);
 
-  const handleActivationChange = (event) => {
-    setActivationSynced(event.target.value);
-  };
+  const loadRuntimeStatus = useCallback(async (network) => {
+    const id = networkId(network);
+    if (!selectedSubstrate || !id) return;
 
-  const selectedHostEntry = substrates.find(
-    (entry) => getSubstrateName(entry) === selectedSubstrate,
-  );
+    const key = scopeKey(network);
+    const path =
+      `/wallets/${encodeURIComponent(selectedSubstrate)}` +
+      `/activations/${selectedActivation}` +
+      `/networks/${encodeURIComponent(id)}/observation?flow=${encodeURIComponent(FLOW)}`;
 
-  const hostLive = stateStatus === "live" && eventStoreStatus === "live";
+    try {
+      const result = await apiRequest(path);
+      setRuntimeStatuses((current) => ({ ...current, [key]: result }));
+      setRuntimeErrors((current) => ({ ...current, [key]: "" }));
+    } catch (error) {
+      setRuntimeStatuses((current) => ({ ...current, [key]: null }));
+      setRuntimeErrors((current) => ({
+        ...current,
+        [key]: error.message || "Runtime status unavailable.",
+      }));
+    }
+  }, [selectedSubstrate, selectedActivation, scopeKey]);
 
-  const hostStatus = hostLive
-    ? "live"
-    : stateStatus === "error" || eventStoreStatus === "error"
-      ? "error"
-      : diagnosticsLoading
-        ? "checking"
-        : "unknown";
+  const startInbound = useCallback(async (network) => {
+    const id = networkId(network);
+    if (!selectedSubstrate || !id) return;
 
-  const currentScopeKey = buildScopeKey(
+    const key = scopeKey(network);
+    setRuntimeLoading((current) => ({ ...current, [key]: true }));
+    setRuntimeErrors((current) => ({ ...current, [key]: "" }));
+
+    const path =
+      `/wallets/${encodeURIComponent(selectedSubstrate)}` +
+      `/activations/${selectedActivation}` +
+      `/networks/${encodeURIComponent(id)}/observation`;
+
+    try {
+      await apiRequest(path, {
+        method: "POST",
+        body: { flow: FLOW },
+      });
+
+      await loadRuntimeStatus(network);
+      const isOpen = expandedMempools[key];
+      if (isOpen) await fetchMempool(network);
+    } catch (error) {
+      setRuntimeErrors((current) => ({
+        ...current,
+        [key]: error.message || "Unable to start the inbound runtime.",
+      }));
+    } finally {
+      setRuntimeLoading((current) => ({ ...current, [key]: false }));
+    }
+  }, [
     selectedSubstrate,
     selectedActivation,
-    selectedNetworkId,
-    selectedPath,
+    scopeKey,
+    loadRuntimeStatus,
+    fetchMempool,
+    expandedMempools,
+  ]);
+
+  const toggleMempool = useCallback(async (network) => {
+    const key = scopeKey(network);
+    const nextOpen = !expandedMempools[key];
+
+    setExpandedMempools((current) => ({ ...current, [key]: nextOpen }));
+
+    if (nextOpen) {
+      await Promise.all([
+        fetchMempool(network),
+        loadRuntimeStatus(network),
+      ]);
+    }
+  }, [scopeKey, expandedMempools, fetchMempool, loadRuntimeStatus]);
+
+  useEffect(() => {
+    loadBase();
+    return () => {
+      requestRef.current?.abort();
+      for (const controller of mempoolControllersRef.current.values()) {
+        controller.abort();
+      }
+    };
+  }, [loadBase]);
+
+  useEffect(() => {
+    if (!selectedSubstrate) return;
+    loadPersistentData(selectedSubstrate);
+  }, [selectedSubstrate, loadPersistentData]);
+
+  useEffect(() => {
+    setMempools({});
+    setMempoolErrors({});
+    setMempoolLoading({});
+    setRuntimeStatuses({});
+    setRuntimeErrors({});
+    setExpandedMempools({});
+  }, [selectedSubstrate, selectedActivation]);
+
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+
+    const interval = window.setInterval(() => {
+      loadBase({ silent: true });
+      if (selectedSubstrate) {
+        loadPersistentData(selectedSubstrate);
+      }
+
+      networks.forEach((network) => {
+        const key = scopeKey(network);
+        if (expandedMempools[key]) {
+          fetchMempool(network, { silent: true });
+        }
+      });
+    }, REFRESH_INTERVAL_MS);
+
+    return () => window.clearInterval(interval);
+  }, [
+    autoRefresh,
+    loadBase,
+    loadPersistentData,
+    selectedSubstrate,
+    networks,
+    expandedMempools,
+    scopeKey,
+    fetchMempool,
+  ]);
+
+  const selectedHost = substrates.find(
+    (entry) => substrateName(entry) === selectedSubstrate,
   );
 
-  const scopeMatches = Boolean(
-    currentScopeKey && observationScope === currentScopeKey,
-  );
+  const selectedEvent = eventForActivation(persistedEvents, selectedActivation);
 
-  const scopedObservation = scopeMatches ? observation : null;
-  const scopedObservationList = scopeMatches ? observationList : [];
+  const refreshAll = () => {
+    loadBase();
+    if (selectedSubstrate) loadPersistentData(selectedSubstrate);
+    networks.forEach((network) => {
+      const key = scopeKey(network);
+      if (expandedMempools[key]) fetchMempool(network);
+    });
+  };
 
-  const observationListRows = scopedObservationList;
-
-  const observationRunning = scopedObservation?.running === true;
-
-  const observationBadge = observationError
-    ? { status: "error", label: "Error" }
-    : scopedObservation?.running === true
-      ? { status: "running", label: "Running" }
-      : scopedObservation?.running === false
-        ? { status: "live", label: "Stopped" }
-        : observationLoading
-          ? { status: "checking", label: "Checking" }
-          : scopedObservation
-            ? { status: "unknown", label: "Status unavailable" }
-            : { status: "unknown", label: "Not started" };
-
-  const observationClips = Array.isArray(scopedObservation?.clips)
-    ? scopedObservation.clips
-    : [];
-
-  const hasExtraObservationFields = scopedObservation
-    ? Object.keys(scopedObservation).some(
-        (key) => !KNOWN_OBSERVATION_KEYS.includes(key),
-      )
-    : false;
-
-  
-return (
-  <main className="min-h-screen w-full min-w-0 overflow-x-hidden bg-white text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
-    <div className="mx-auto w-full min-w-0 max-w-7xl px-3 py-4 sm:px-5 sm:py-7 lg:px-8">
-      <header className="mb-5 sm:mb-6">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400">
-          QuantPerm · QTM
-        </p>
-        <h1 className="mt-1.5 text-xl font-semibold tracking-tight sm:text-2xl md:text-3xl">
-          Network
-        </h1>
-        <p className="mt-2 max-w-3xl text-xs leading-5 text-zinc-600 dark:text-zinc-400 sm:text-sm sm:leading-6">
-          Network observation is scoped to the selected substrate, activation,
-          and registered path. The substrate remains the persistent host for
-          system state and event records.
-        </p>
-
-        <div className="mt-3.5 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={refreshAll} className={BUTTON_PRIMARY}>
-            Refresh
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((value) => !value)}
-            aria-pressed={autoRefresh}
-            className={BUTTON}
-          >
-            Live updates: {autoRefresh ? "On" : "Off"}
-          </button>
-
-          <a
-            href={
-              selectedSubstrate
-                ? `/?substrate=${encodeURIComponent(selectedSubstrate)}`
-                : "/"
-            }
-            className={BUTTON}
-          >
-            Back to QTM
-          </a>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          <DiagnosticBadge status="unknown">
-            {networks.length} registered paths
-          </DiagnosticBadge>
-          <DiagnosticBadge status="unknown">
-            {substrates.length} substrates
-          </DiagnosticBadge>
-          <DiagnosticBadge status={hostStatus}>
-            {hostLive
-              ? "Substrate reachable"
-              : hostStatus === "error"
-                ? "Substrate check failed"
-                : hostStatus === "checking"
-                  ? "Checking substrate"
-                  : "Substrate not confirmed"}
-          </DiagnosticBadge>
-          <DiagnosticBadge status={observationBadge.status}>
-            {`Observation ${observationBadge.label.toLowerCase()}`}
-          </DiagnosticBadge>
-        </div>
-
-        <p className={`mt-2 break-words text-[10px] sm:text-xs ${MUTED}`}>
-          {lastNetworkCheck
-            ? `Paths checked ${lastNetworkCheck.toLocaleTimeString()}`
-            : "Waiting for network data"}
-          {" · "}
-          {lastSubstrateCheck
-            ? `Substrates checked ${lastSubstrateCheck.toLocaleTimeString()}`
-            : "Waiting for substrate data"}
-          {" · "}
-          {REFRESH_INTERVAL_MS / 1000}s refresh interval
-        </p>
-      </header>
-
-      {networkError && (
-        <div className="mb-3">
-          <ErrorMessage>{networkError}</ErrorMessage>
-        </div>
-      )}
-
-      <section className={`${PANEL} mb-4 p-3 sm:p-4`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold sm:text-base">
-              Substrate environment
-            </h2>
-            <p className={`mt-1 text-[11px] leading-5 sm:text-xs ${MUTED}`}>
-              Persistent host for state and events. Shared with the main QTM
-              page through the substrate URL parameter.
-            </p>
-          </div>
-          <DiagnosticBadge status={hostStatus}>
-            {hostLive
-              ? "Reachable"
-              : hostStatus === "error"
-                ? "Check failed"
-                : diagnosticsLoading
-                  ? "Checking"
-                  : "Not checked"}
-          </DiagnosticBadge>
-        </div>
-
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,8rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto]">
-          <label className="block min-w-0">
-            <span className={`mb-1.5 block text-[10px] font-medium uppercase tracking-wide ${MUTED}`}>
-              Substrate
-            </span>
-            <select
-              value={selectedSubstrate}
-              onChange={handleSubstrateChange}
-              disabled={substrateLoading || substrates.length === 0}
-              className="h-9 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 text-xs outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 sm:text-sm"
-            >
-              {substrates.length === 0 && (
-                <option value="">
-                  {substrateLoading ? "Loading substrates…" : "No substrates found"}
-                </option>
-              )}
-              {substrates.map((substrate) => {
-                const name = getSubstrateName(substrate);
-                return <option key={name} value={name}>{name}</option>;
-              })}
-            </select>
-          </label>
-
-          <label className="block min-w-0">
-            <span className={`mb-1.5 block text-[10px] font-medium uppercase tracking-wide ${MUTED}`}>
-              Activation
-            </span>
-            <select
-              value={selectedActivation}
-              onChange={handleActivationChange}
-              disabled={!selectedSubstrate}
-              className="h-9 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 text-xs outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 sm:text-sm"
-            >
-              {activationOptions.map((value) => (
-                <option key={value} value={value}>{value}</option>
-              ))}
-            </select>
-          </label>
-
-          <div className="flex items-end sm:col-span-2 lg:col-span-1">
-            <button
-              type="button"
-              onClick={() => loadHostDiagnostics(selectedSubstrate)}
-              disabled={!selectedSubstrate || diagnosticsLoading}
-              className={`${BUTTON} w-full lg:w-auto`}
-            >
-              Check substrate
-            </button>
-          </div>
-        </div>
-
-        {substrateListError && (
-          <div className="mt-3">
-            <ErrorMessage>{substrateListError}</ErrorMessage>
-          </div>
-        )}
-
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div className="min-w-0 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold">Persisted system state</p>
-              <DiagnosticBadge status={stateStatus}>
-                {stateStatus === "live" ? "Reachable" : stateStatus === "error" ? "Unavailable" : stateStatus === "checking" ? "Checking" : "Not checked"}
-              </DiagnosticBadge>
-            </div>
-            {stateError && (
-              <p className={`mt-2 break-words text-xs ${ERROR_TEXT} [overflow-wrap:anywhere]`}>
-                {stateError}
+  return (
+    <main className="min-h-screen w-full min-w-0 bg-zinc-50 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
+      <div className="mx-auto w-full max-w-7xl px-3 py-5 sm:px-5 sm:py-8 lg:px-8">
+        <header className="mb-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-400">
+                QTM · Bitcoin runtime
               </p>
-            )}
-          </div>
-
-          <div className="min-w-0 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold">Persistent event store</p>
-              <DiagnosticBadge status={eventStoreStatus}>
-                {eventStoreStatus === "live" ? "Readable" : eventStoreStatus === "error" ? "Unavailable" : eventStoreStatus === "checking" ? "Checking" : "Not checked"}
-              </DiagnosticBadge>
-            </div>
-            {eventStoreError && (
-              <p className={`mt-2 break-words text-xs ${ERROR_TEXT} [overflow-wrap:anywhere]`}>
-                {eventStoreError}
+              <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Network paths
+              </h1>
+              <p className={`mt-2 max-w-2xl text-xs leading-5 sm:text-sm ${MUTED}`}>
+                Each path has its own persistent event view and its own live
+                inbound miner memory pool. Persistent records and live
+                transactions are read from separate sources.
               </p>
-            )}
-          </div>
-        </div>
+            </div>
 
-        {lastDiagnosticsCheck && (
-          <p className={`mt-2 text-[10px] ${MUTED}`}>
-            Diagnostics checked {lastDiagnosticsCheck.toLocaleTimeString()}
-          </p>
-        )}
-      </section>
-
-      {substrateState && (
-        <section className={`${PANEL} mb-4`}>
-          <div className="border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800 sm:px-4">
-            <h2 className="text-sm font-semibold sm:text-base">Substrate system state</h2>
-            <p className={`mt-1 break-all text-[10px] sm:text-xs ${MUTED}`}>
-              {displayValue(substrateState.namespace)}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 p-3 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:p-4 lg:grid-cols-4">
-            <DiagnosticValue label="Substrate" value={selectedSubstrate} />
-            <DiagnosticValue label="Dimension" value={substrateState.dimension} />
-            <DiagnosticValue label="Commitment" value={substrateState.commitment} />
-            <DiagnosticValue label="Coordinate" value={substrateState.coordinate} />
-            <DiagnosticValue label="Sigma" value={substrateState.sigma} />
-            <DiagnosticValue label="Network" value={substrateState.network} />
-            <DiagnosticValue label="Indices" value={substrateState.indices} />
-            <DiagnosticValue
-              label="Entropy"
-              value={substrateState.entropy ? `Present · ${String(substrateState.entropy).length} characters` : "Not available"}
-            />
-            <DiagnosticValue label="Registered activations" value={selectedHostEntry?.activations} />
-          </div>
-
-          <p className={`px-3 pb-3 text-[10px] leading-5 sm:px-4 ${MUTED}`}>
-            Entropy content is not displayed. This report only indicates whether the field is present.
-          </p>
-        </section>
-      )}
-
-      {/* Network observation is the primary network operation panel. */}
-      <section className={`${PANEL} mb-4 sm:mb-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 className="whitespace-nowrap text-sm font-semibold sm:text-base">
-              Network observation
-            </h2>
-            <DiagnosticBadge status={observationBadge.status}>
-              {observationBadge.label}
-            </DiagnosticBadge>
-          </div>
-          <span className={`whitespace-nowrap text-[10px] ${MUTED}`}>
-            {lastObservationCheck && scopeMatches
-              ? `Checked ${lastObservationCheck.toLocaleTimeString()}`
-              : autoRefresh
-                ? `Refreshes every ${REFRESH_INTERVAL_MS / 1000}s`
-                : "Live updates off"}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5 border-b border-zinc-200 p-2 dark:border-zinc-800 sm:p-2.5">
-          <CompactValue label="Substrate" value={selectedSubstrate || "—"} />
-          <CompactValue label="Activation" value={selectedActivation} />
-          <CompactValue label="Network ID" value={selectedNetworkId || "—"} />
-          <CompactValue
-            label="Path"
-            value={selectedNetwork ? getPathIdentifier(selectedNetwork) : selectedPath || "—"}
-          />
-        </div>
-
-        <div className="flex min-h-[2.75rem] flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4" aria-live="polite">
-          {observationHasNetworkContext ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={startObservation}
-                disabled={
-                  !selectedSubstrate ||
-                  !selectedNetworkId ||
-                  observationActionLoading ||
-                  observationRunning
-                }
-                className={BUTTON_PRIMARY}
-              >
-                {observationActionLoading ? "Starting…" : "Start"}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={refreshAll} className={BUTTON_PRIMARY}>
+                Refresh
               </button>
-
               <button
                 type="button"
-                onClick={() => loadObservation()}
-                disabled={
-                  !selectedSubstrate ||
-                  !selectedNetworkId ||
-                  observationLoading ||
-                  observationActionLoading
-                }
+                onClick={() => setAutoRefresh((value) => !value)}
+                aria-pressed={autoRefresh}
                 className={BUTTON}
               >
-                Refresh status
+                Auto refresh: {autoRefresh ? "On" : "Off"}
               </button>
+              <a
+                href={selectedSubstrate
+                  ? `/?substrate=${encodeURIComponent(selectedSubstrate)}`
+                  : "/"}
+                className={BUTTON}
+              >
+                QTM workspace
+              </a>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Badge>{networks.length} registered paths</Badge>
+            <Badge>{substrates.length} substrates</Badge>
+            <Badge tone="live">Inbound flow: Receive</Badge>
+            <Badge>{lastRefresh ? `Updated ${lastRefresh.toLocaleTimeString()}` : "Waiting for data"}</Badge>
+          </div>
+        </header>
+
+        {networkError && (
+          <div className={`${PANEL} mb-4 p-3`}>
+            <ErrorText>{networkError}</ErrorText>
+          </div>
+        )}
+
+        <section className={`${PANEL} mb-5 p-3 sm:p-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold">Persistent substrate</h2>
+              <p className={`mt-1 text-[11px] ${MUTED}`}>
+                Event records are loaded from the substrate event store.
+              </p>
+            </div>
+            <Badge tone={eventStore ? "live" : "neutral"}>
+              {eventStore ? `${persistedEvents.length} persisted events` : "Event store"}
+            </Badge>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+            <label className="block min-w-0">
+              <span className={`mb-1.5 block text-[10px] font-semibold uppercase tracking-wide ${MUTED}`}>
+                Substrate
+              </span>
+              <select
+                value={selectedSubstrate}
+                onChange={(event) => setSelectedSubstrate(event.target.value)}
+                disabled={loading || substrates.length === 0}
+                className="h-10 w-full rounded-xl border border-zinc-300 bg-white px-3 text-xs outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950"
+              >
+                {!substrates.length && <option value="">{loading ? "Loading…" : "No substrates"}</option>}
+                {substrates.map((entry) => {
+                  const name = substrateName(entry);
+                  return <option key={name} value={name}>{name}</option>;
+                })}
+              </select>
+            </label>
+
+            <label className="block min-w-0">
+              <span className={`mb-1.5 block text-[10px] font-semibold uppercase tracking-wide ${MUTED}`}>
+                Activation
+              </span>
+              <select
+                value={selectedActivation}
+                onChange={(event) => setSelectedActivation(parseActivation(event.target.value))}
+                className="h-10 w-full rounded-xl border border-zinc-300 bg-white px-3 text-xs outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 dark:border-zinc-700 dark:bg-zinc-950"
+              >
+                {activationOptions.map((activation) => (
+                  <option key={activation} value={activation}>{activation}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <Value label="Substrate" value={substrateState?.name ?? selectedHost?.name ?? selectedSubstrate} />
+            <Value label="Dimension" value={substrateState?.dimension ?? "—"} />
+            <Value label="Commitment" value={substrateState?.commitment ?? "—"} mono />
+          </div>
+
+          {(stateError || eventError) && (
+            <div className="mt-3 space-y-1">
+              <ErrorText>{stateError}</ErrorText>
+              <ErrorText>{eventError}</ErrorText>
+            </div>
+          )}
+        </section>
+
+        <section className="mb-5">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Bitcoin network paths</h2>
+              <p className={`mt-1 text-[11px] ${MUTED}`}>
+                Select a path to highlight it. Each Bitcoin card owns its own inbound pool panel.
+              </p>
+            </div>
+            <span className={`text-[10px] ${MUTED}`}>
+              {selectedPath ? `Selected: ${selectedPath}` : "No path selected"}
+            </span>
+          </div>
+
+          {loading && networks.length === 0 ? (
+            <div className={`${PANEL} p-8 text-center text-xs ${MUTED}`}>
+              Loading registered network paths…
+            </div>
+          ) : networks.length === 0 ? (
+            <div className={`${PANEL} p-8 text-center text-xs ${MUTED}`}>
+              No registered network paths were returned by qtm-api.
             </div>
           ) : (
-            <span className={`text-xs ${MUTED}`}>
-              Select a registered network path to scope observation.
-            </span>
-          )}
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {observationActionLoading && (
-              <DiagnosticBadge status="checking">Applying…</DiagnosticBadge>
-            )}
-            {observationLoading && !observationActionLoading && (
-              <DiagnosticBadge status="checking">Refreshing…</DiagnosticBadge>
-            )}
-            {scopedObservation && observationStale && (
-              <DiagnosticBadge status="checking">Last known result</DiagnosticBadge>
-            )}
-            {scopedObservation && observationNotice && (
-              <DiagnosticBadge status="running">{observationNotice}</DiagnosticBadge>
-            )}
-          </div>
-        </div>
-
-        {observationError && (
-          <div className="px-3 pb-2 sm:px-4">
-            <ErrorMessage>{observationError}</ErrorMessage>
-          </div>
-        )}
-
-        {scopedObservation && (
-          <div className="min-w-0 space-y-2 border-t border-zinc-200 p-2 dark:border-zinc-800 sm:p-2.5">
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
-              <CompactValue
-                label="Running"
-                value={
-                  scopedObservation.running === true
-                    ? "yes"
-                    : scopedObservation.running === false
-                      ? "no"
-                      : "unconfirmed"
-                }
-              />
-
-              <CompactValue
-                label="PID"
-                value={scopedObservation.pid ?? "—"}
-              />
-
-              <CompactValue
-                label="Path hint"
-                value={
-                  scopedObservation.path ||
-                  selectedPath ||
-                  "—"
-                }
-              />
-
-              <CompactValue
-                label="Runtime"
-                value={
-                  scopedObservation.runtime?.unix_seconds !== undefined
-                    ? formatTimestamp(
-                        scopedObservation.runtime.unix_seconds,
-                      )
-                    : "—"
-                }
-              />
-
-              <CompactValue
-                label="Clips"
-                value={observationClips.length}
-              />
-            </div>
-
-            {hasExtraObservationFields && (
-              <details className="min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800">
-                <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-semibold">
-                  Additional response fields
-                </summary>
-                <div className="min-w-0 border-t border-zinc-200 p-3 dark:border-zinc-800">
-                  <ResponseFields data={scopedObservation} omit={KNOWN_OBSERVATION_KEYS} />
-                </div>
-              </details>
-            )}
-
-            <details className="min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800">
-              <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-semibold">
-                Raw runtime response
-              </summary>
-              <pre className="max-h-56 overflow-auto border-t border-zinc-200 bg-zinc-50 p-3 text-[10px] leading-4 dark:border-zinc-800 dark:bg-zinc-950">
-                {safeJson(scopedObservation)}
-              </pre>
-            </details>
-          </div>
-        )}
-
-        {scopedObservation && observationClips.length > 0 && (
-          <div className="border-t border-zinc-200 dark:border-zinc-800">
-            <div className="px-3 py-1.5 sm:px-4">
-              <h3 className="text-xs font-semibold sm:text-sm">Observation clips</h3>
-            </div>
-            <div className="min-w-0 px-3 pb-2 sm:px-4">
-              <ObjectTable rows={observationClips} columns={["substrate", "active", "direction"]} />
-            </div>
-          </div>
-        )}
-
-        {scopedObservationList.length > 0 && (
-          <div className="border-t border-zinc-200 dark:border-zinc-800">
-            <div className="px-3 py-1.5 sm:px-4">
-              <h3 className="text-xs font-semibold sm:text-sm">Activation observation list</h3>
-            </div>
-            <div className="min-w-0 px-3 pb-2 sm:px-4">
-              <ObjectTable
-                rows={observationListRows}
-                columns={["network", "running", "pid", "path"]}
-              />
-            </div>
-          </div>
-        )}
-
-        {observationHasNetworkContext && !scopedObservation && !observationLoading && !observationActionLoading && !observationError && (
-          <p className={`px-3 py-3 text-center text-xs sm:px-4 ${MUTED}`}>
-            No live observation for this path. Press Start to launch bit-miner for this path.
-          </p>
-        )}
-
-        {observationLoading && !scopedObservation && (
-          <p className={`px-3 py-3 text-center text-xs sm:px-4 ${MUTED}`}>
-            Loading observation status…
-          </p>
-        )}
-      </section>
-
-      <section className={`${PANEL} mb-4 sm:mb-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800 sm:px-4">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold sm:text-base">Registered network paths</h2>
-            <p className={`mt-1 text-[10px] sm:text-xs ${MUTED}`}>
-              Derivation contexts. Select a path to scope observation. Persisted events stay on the substrate.
-            </p>
-          </div>
-          <span className={`text-[10px] sm:text-xs ${MUTED}`}>{networks.length} paths</span>
-        </div>
-
-        <div className="w-full min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-xs sm:text-sm">
-            <thead className="bg-zinc-100 text-[10px] uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 sm:text-xs">
-              <tr>
-                <th className="px-3 py-2.5 sm:px-4">Network</th>
-                <th className="px-3 py-2.5 sm:px-4">ID</th>
-                <th className="px-3 py-2.5 sm:px-4">Coin</th>
-                <th className="px-3 py-2.5 sm:px-4">Purpose</th>
-                <th className="px-3 py-2.5 sm:px-4">Registered path</th>
-                <th className="px-3 py-2.5 sm:px-4">Context</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {networks.map((network, index) => {
-                const identifier = getPathIdentifier(network);
-                const selected = identifier === selectedPath;
+                const identifier = pathIdentifier(network);
+                const key = scopeKey(network);
+                const event = eventForActivation(persistedEvents, selectedActivation);
 
                 return (
-                  <tr
-                    key={`${network.id ?? identifier}-${index}`}
-                    className={`align-top transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/60 ${selected ? "bg-zinc-50 dark:bg-zinc-800/60" : ""}`}
-                  >
-                    <td className="px-3 py-2.5 font-medium sm:px-4">
-                      {displayValue(network.name ?? identifier)}
-                    </td>
-                    <td className={`px-3 py-2.5 font-mono text-[10px] sm:px-4 sm:text-xs ${MUTED}`}>
-                      {displayValue(network.id)}
-                    </td>
-                    <td className="px-3 py-2.5 sm:px-4">{displayValue(network.coin)}</td>
-                    <td className="px-3 py-2.5 sm:px-4">{displayValue(network.purpose)}</td>
-                    <td className="break-all px-3 py-2.5 font-mono text-[10px] sm:px-4 sm:text-xs">
-                      {identifier}
-                    </td>
-                    <td className="px-3 py-2.5 sm:px-4">
-                      <button
-                        type="button"
-                        onClick={() => handlePathSelect(identifier)}
-                        aria-pressed={selected}
-                        className={BUTTON}
-                      >
-                        {selected ? "Selected" : "Select path"}
-                      </button>
-                    </td>
-                  </tr>
+                  <NetworkCard
+                    key={`${networkId(network)}-${identifier}-${index}`}
+                    network={network}
+                    selected={identifier === selectedPath}
+                    onSelect={() => setSelectedPath(identifier)}
+                    event={event}
+                    activation={selectedActivation}
+                    eventLoading={!eventStore && !eventError}
+                    eventError={eventError}
+                    mempoolOpen={Boolean(expandedMempools[key])}
+                    onToggleMempool={() => toggleMempool(network)}
+                    mempoolData={mempools[key]}
+                    mempoolLoading={Boolean(mempoolLoading[key])}
+                    mempoolError={mempoolErrors[key]}
+                    onRefreshMempool={() => fetchMempool(network)}
+                    runtimeLoading={Boolean(runtimeLoading[key])}
+                    runtimeStatus={runtimeStatuses[key]}
+                    runtimeError={runtimeErrors[key]}
+                    onStart={() => startInbound(network)}
+                  />
                 );
               })}
-
-              {!networkLoading && networks.length === 0 && (
-                <tr>
-                  <td colSpan={6} className={`px-3 py-8 text-center text-xs sm:px-4 sm:text-sm ${MUTED}`}>
-                    No registered paths were returned.
-                  </td>
-                </tr>
-              )}
-
-              {networkLoading && networks.length === 0 && (
-                <tr>
-                  <td colSpan={6} className={`px-3 py-8 text-center text-xs sm:px-4 sm:text-sm ${MUTED}`}>
-                    Loading registered paths…
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {selectedNetwork && (
-          <div className="border-t border-zinc-200 px-3 py-3 dark:border-zinc-800 sm:px-4">
-            <p className={`text-[10px] font-semibold uppercase tracking-wide ${MUTED}`}>
-              Selected path context
-            </p>
-            <p className="mt-1 break-all text-xs font-medium">
-              {getPathIdentifier(selectedNetwork)}
-            </p>
-            <p className={`mt-1 text-[10px] leading-5 sm:text-xs ${MUTED}`}>
-              Derivation context only. Observation is managed above; event records remain on the selected substrate.
-            </p>
-          </div>
-        )}
-      </section>
-
-      <section className={PANEL}>
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 px-3 py-3 dark:border-zinc-800 sm:px-4">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold sm:text-base">Persistent event store</h2>
-            <p className={`mt-1 break-all text-[10px] sm:text-xs ${MUTED} [overflow-wrap:anywhere]`}>
-              {eventStore?.events_directory ?? (selectedSubstrate ? `Substrate: ${selectedSubstrate}` : "Select a substrate")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <DiagnosticBadge status={eventStoreStatus}>
-              {eventStoreStatus === "live" ? "Readable" : eventStoreStatus === "error" ? "Unavailable" : eventStoreStatus === "checking" ? "Checking" : "Not checked"}
-            </DiagnosticBadge>
-            <DiagnosticBadge status="unknown">{persistedEvents.length} records</DiagnosticBadge>
-          </div>
-        </div>
-
-        {eventStoreError && (
-          <div className="p-3 sm:p-4">
-            <ErrorMessage>{eventStoreError}</ErrorMessage>
-          </div>
-        )}
-
-        {eventStore && (
-          <>
-            <div className="grid grid-cols-1 gap-4 p-3 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:p-4 lg:grid-cols-4">
-              <DiagnosticValue label="Substrate" value={eventStore.substrate} />
-              <DiagnosticValue label="Event directory" value={eventStore.events_directory} />
-              <DiagnosticValue label="Substrate directory" value={eventStore.directory} />
-              <DiagnosticValue label="Runtime time" value={runtime?.unix_seconds !== undefined ? formatTimestamp(runtime.unix_seconds) : "—"} />
-              <DiagnosticValue label="Runtime nanoseconds" value={runtime?.subsec_nanos} />
-              <DiagnosticValue label="Persistent records" value={persistedEvents.length} />
             </div>
+          )}
+        </section>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-3 py-3 dark:border-zinc-800 sm:px-4">
-              <h3 className="text-xs font-semibold sm:text-sm">Persisted event records</h3>
-              <span className={`text-[10px] sm:text-xs ${MUTED}`}>
-                {lastDiagnosticsCheck ? `Checked ${lastDiagnosticsCheck.toLocaleTimeString()}` : "Not checked"}
-              </span>
+        <section className={`${PANEL} p-3 sm:p-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">Persistent event records</h2>
+              <p className={`mt-1 text-[11px] ${MUTED}`}>
+                Full substrate event history from GET /wallets/:name/events.
+              </p>
             </div>
+            <Badge>{persistedEvents.length} records</Badge>
+          </div>
 
-            <div className="w-full min-w-0 overflow-x-auto">
-              <table className="w-full min-w-[740px] border-collapse text-left text-xs">
-                <thead className="bg-zinc-100 text-[10px] uppercase tracking-wide text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                  <tr>
-                    <th className="px-3 py-2.5 sm:px-4">Kind</th>
-                    <th className="px-3 py-2.5 sm:px-4">Record</th>
-                    <th className="px-3 py-2.5 sm:px-4">Activation</th>
-                    <th className="px-3 py-2.5 sm:px-4">Dimension</th>
-                    <th className="px-3 py-2.5 sm:px-4">Structural value</th>
-                    <th className="px-3 py-2.5 sm:px-4">Depth objects</th>
-                    <th className="px-3 py-2.5 sm:px-4">Retained mass</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                  {persistedEvents.map((event, index) => (
-                    <tr key={getEventKey(event, index)} className="align-top hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
-                      <td className="px-3 py-2.5 font-medium sm:px-4">{displayValue(event.kind)}</td>
-                      <td className="max-w-[220px] break-all px-3 py-2.5 font-mono text-[10px] sm:px-4">{displayValue(event.record)}</td>
-                      <td className="px-3 py-2.5 tabular-nums sm:px-4">{displayValue(event.activation)}</td>
-                      <td className="px-3 py-2.5 tabular-nums sm:px-4">{displayValue(event.dimension)}</td>
-                      <td className="px-3 py-2.5 tabular-nums sm:px-4">{displayValue(event.structural_value)}</td>
-                      <td className="px-3 py-2.5 tabular-nums sm:px-4">{displayValue(event.depth_objects)}</td>
-                      <td className="px-3 py-2.5 tabular-nums sm:px-4">{displayValue(event.retained_mass)}</td>
-                    </tr>
-                  ))}
-
-                  {diagnosticsLoading && persistedEvents.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className={`px-3 py-8 text-center ${MUTED}`}>
-                        Reading the persistent event store…
-                      </td>
-                    </tr>
-                  )}
-
-                  {!diagnosticsLoading && eventStoreStatus === "live" && persistedEvents.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className={`px-3 py-8 text-center ${MUTED}`}>
-                        Event store is reachable, but no records were returned for this substrate.
-                      </td>
-                    </tr>
-                  )}
-
-                  {!diagnosticsLoading && !selectedSubstrate && persistedEvents.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className={`px-3 py-8 text-center ${MUTED}`}>
-                        Select a substrate to inspect its event store.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+          {persistedEvents.length ? (
+            <div className="mt-3 space-y-2">
+              {persistedEvents.map((event, index) => (
+                <details
+                  key={`${event.record ?? event.activation ?? "event"}-${index}`}
+                  className="rounded-xl border border-zinc-200 dark:border-zinc-800"
+                  open={parseActivation(event.activation) === selectedActivation}
+                >
+                  <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-3 text-xs">
+                    <span className="font-semibold">
+                      {event.kind ?? event.type ?? "Event"} · activation {event.activation ?? "—"}
+                    </span>
+                    <span className={MUTED}>
+                      dimension {event.dimension ?? "—"}
+                    </span>
+                  </summary>
+                  <div className="grid grid-cols-2 gap-2 border-t border-zinc-200 p-3 dark:border-zinc-800 sm:grid-cols-3">
+                    <Value label="Record" value={event.record ?? "—"} mono />
+                    <Value label="Structural value" value={event.structural_value} />
+                    <Value label="Retained mass" value={event.retained_mass} />
+                    <Value label="Depth objects" value={event.depth_objects} />
+                  </div>
+                </details>
+              ))}
             </div>
-          </>
-        )}
+          ) : (
+            <p className={`py-6 text-center text-xs ${MUTED}`}>
+              {eventError || "No persistent event records are available."}
+            </p>
+          )}
+        </section>
 
-        {!eventStore && eventStoreStatus === "error" && !diagnosticsLoading && (
-          <p className={`px-3 py-6 text-center text-xs sm:px-4 sm:text-sm ${MUTED}`}>
-            Event store is unavailable for this substrate. See the error above.
-          </p>
-        )}
-
-        {!eventStore && eventStoreStatus !== "error" && !diagnosticsLoading && (
-          <p className={`px-3 py-8 text-center text-xs sm:px-4 sm:text-sm ${MUTED}`}>
-            Select a substrate to load its persisted event records.
-          </p>
-        )}
-      </section>
-
-      <footer className={`mt-6 border-t border-zinc-200 pt-3.5 text-[10px] leading-5 dark:border-zinc-800 sm:mt-8 sm:pt-4 sm:text-xs ${MUTED}`}>
-        QTM Network · Substrate host · Path-scoped observation · Event-store diagnostics · qtm-api
-      </footer>
-    </div>
-  </main>
-);
+        <footer className={`mt-6 border-t border-zinc-200 pt-4 text-[10px] leading-5 dark:border-zinc-800 ${MUTED}`}>
+          QTM Network · Persistent event store · Flow-scoped inbound Bitcoin mempool · qtm-api
+        </footer>
+      </div>
+    </main>
+  );
 }
