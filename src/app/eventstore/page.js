@@ -2015,45 +2015,47 @@ function WirePacketsPanel({
                                 />
 
                                 <div className="flex items-end gap-1.5">
-                                  <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
-                                    Private key · 32 bytes hexadecimal
-                                    <input
-                                      type="password"
-                                      autoComplete="off"
-                                      spellCheck={false}
-                                      required
-                                      maxLength={64}
-                                      minLength={64}
-                                      placeholder="64 hexadecimal characters"
-                                      value={key.private_key}
-                                      onChange={(event) =>
-                                        updateSigningKey(
-                                          submission,
-                                          index,
-                                          "private_key",
-                                          event.target.value
-                                        )
-                                      }
-                                      className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                    />
-                                  </label>
+  <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
+    Private key · 32 bytes hexadecimal
 
-                                  <button
-                                    type="button"
-                                    className={btnCoordinate}
-                                    disabled={!coordinateHex}
-                                    title={
-                                      coordinateHex
-                                        ? "Use event.qtm.coordinate ([u8;32])"
-                                        : "No event.qtm.coordinate available"
-                                    }
-                                    onClick={() =>
-                                      applyEventCoordinate(submission, index)
-                                    }
-                                  >
-                                    coordinate
-                                  </button>
-                                </div>
+    <input
+      type="text"
+      autoComplete="off"
+      autoCapitalize="off"
+      spellCheck={false}
+      required
+      maxLength={64}
+      minLength={64}
+      placeholder="64 hexadecimal characters"
+      value={key.private_key}
+      onChange={(event) =>
+        updateSigningKey(
+          submission,
+          index,
+          "private_key",
+          event.target.value
+        )
+      }
+      className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+    />
+  </label>
+
+  <button
+    type="button"
+    className={btnCoordinate}
+    disabled={!coordinateHex}
+    title={
+      coordinateHex
+        ? "Fill this input with active event.qtm.coordinate"
+        : "No active event QTM coordinate available"
+    }
+    onClick={() =>
+      applyEventCoordinate(submission, index)
+    }
+  >
+    coordinate
+  </button>
+</div>
 
                                 <label className="block text-[11px] text-zinc-500">
                                   Sighash type · optional
@@ -2942,96 +2944,175 @@ export default function Home() {
     []
   );
 
-  const loadActivationContext = useCallback(
-    async (substrateName, rawActivation) => {
-      const activation = normalizeActivationId(rawActivation);
-      if (!substrateName || activation === null) {
-        throw new Error("Invalid substrate or activation identifier.");
-      }
+const loadActivationContext = useCallback(
+  async (substrateName, rawActivation) => {
+    const activation = normalizeActivationId(rawActivation);
 
-      activationRequestSeqRef.current += 1;
-      const requestId = activationRequestSeqRef.current;
+    if (!substrateName || activation === null) {
+      throw new Error("Invalid substrate or activation identifier.");
+    }
 
-      activationAbortRef.current?.abort();
-      const ctrl = new AbortController();
-      activationAbortRef.current = ctrl;
+    activationRequestSeqRef.current += 1;
+    const requestId = activationRequestSeqRef.current;
 
-      setError("");
-      setLoadingActivation(true);
-      setLoadingBudgets(false);
-      setBudgets({});
-      setBudgetMessages({});
-      setMinerStatuses({});
-      setMinerMessages({});
-      setActivationBoard(null);
-      setActivationBoardError("");
+    activationAbortRef.current?.abort();
 
-      try {
-        const networkData = await req(
-          ROUTES.networks({ name: substrateName, activation }),
+    const ctrl = new AbortController();
+    activationAbortRef.current = ctrl;
+
+    setError("");
+    setLoadingActivation(true);
+    setLoadingBudgets(false);
+    setBudgets({});
+    setBudgetMessages({});
+    setMinerStatuses({});
+    setMinerMessages({});
+    setActivationBoard(null);
+    setActivationBoardError("");
+
+    try {
+      // Load the activation network context and persisted event history.
+      const [networkData, eventsData] = await Promise.all([
+        req(
+          ROUTES.networks({
+            name: substrateName,
+            activation,
+          }),
           undefined,
           ctrl.signal
-        );
+        ),
+        req(
+          ROUTES.events({
+            name: substrateName,
+          }),
+          undefined,
+          ctrl.signal
+        ),
+      ]);
 
-        if (
-          ctrl.signal.aborted ||
-          requestId !== activationRequestSeqRef.current
-        ) {
-          return;
-        }
-
-        const validated = validateActivationNetworkResponse(
-          networkData,
-          substrateName,
-          activation
-        );
-
-        setActiveClip({
-          substrate: validated.substrate,
-          activation: validated.activation,
-        });
-        setActiveEvent(validated.event);
-        setActiveNetworks(validated.networks);
-        setLoadingActivation(false);
-
-        void loadBudgetsIndependently(
-          validated.substrate,
-          validated.activation,
-          validated.networks,
-          requestId
-        );
-
-        void Promise.allSettled(
-          validated.networks.map((network) =>
-            refreshStatus(
-              validated.substrate,
-              validated.activation,
-              network,
-              "receive",
-              validated.event?.delta
-            )
-          )
-        );
-      } catch (e) {
-        if (
-          ctrl.signal.aborted ||
-          requestId !== activationRequestSeqRef.current
-        ) {
-          return;
-        }
-        setActiveClip(null);
-        setActiveEvent(null);
-        setActiveNetworks([]);
-        setBudgets({});
-        setMinerStatuses({});
-        setActivationBoard(null);
-        setActivationBoardError("");
-        setError(e?.message || "Failed to load activation context.");
-        setLoadingActivation(false);
+      if (
+        ctrl.signal.aborted ||
+        requestId !== activationRequestSeqRef.current
+      ) {
+        return;
       }
-    },
-    [loadBudgetsIndependently, refreshStatus]
-  );
+
+      const validated = validateActivationNetworkResponse(
+        networkData,
+        substrateName,
+        activation
+      );
+
+      const persistedEvents = Array.isArray(eventsData)
+        ? eventsData
+        : eventsData?.events ||
+          eventsData?.activations ||
+          [];
+
+      // Resolve the persisted event belonging to this activation.
+      const persistedEvent = persistedEvents.find(
+        (item) =>
+          normalizeActivationId(item?.activation) === activation
+      );
+
+      if (!persistedEvent) {
+        throw new Error(
+          `No persisted event found for activation ${activation}.`
+        );
+      }
+
+      // The current API summary exposes coordinate directly as
+      // persistedEvent.coordinate. Normalize it to qtm.coordinate.
+      const coordinate =
+        persistedEvent?.qtm?.coordinate ??
+        persistedEvent?.event?.qtm?.coordinate ??
+        persistedEvent?.coordinate;
+
+      if (coordinate == null) {
+        throw new Error(
+          `The persisted event for activation ${activation} has no QTM coordinate.`
+        );
+      }
+
+      // Validate that the API supplied a complete 32-byte coordinate.
+      const coordinateHex = coordinateToHex32(coordinate);
+
+      // Build the complete active event from the network metrics
+      // and the persisted event record.
+      const activeEvent = {
+        ...validated.event,
+        ...persistedEvent,
+        dimension:
+          persistedEvent.dimension ??
+          validated.event.dimension,
+        retained_mass:
+          persistedEvent.retained_mass ??
+          validated.event.retained_mass,
+        delta:
+          persistedEvent.delta ??
+          validated.event.delta,
+        qtm: {
+          ...(persistedEvent.qtm || {}),
+          coordinate: coordinateHex,
+          commitment:
+            persistedEvent?.qtm?.commitment ??
+            persistedEvent?.commitment,
+        },
+      };
+
+      // Keep the complete event available through ActiveClip.
+      const nextActiveClip = {
+        substrate: validated.substrate,
+        activation: validated.activation,
+        event: activeEvent,
+      };
+
+      setActiveClip(nextActiveClip);
+      setActiveEvent(activeEvent);
+      setActiveNetworks(validated.networks);
+      setLoadingActivation(false);
+
+      void loadBudgetsIndependently(
+        validated.substrate,
+        validated.activation,
+        validated.networks,
+        requestId
+      );
+
+      void Promise.allSettled(
+        validated.networks.map((network) =>
+          refreshStatus(
+            validated.substrate,
+            validated.activation,
+            network,
+            "receive",
+            activeEvent.delta
+          )
+        )
+      );
+    } catch (e) {
+      if (
+        ctrl.signal.aborted ||
+        requestId !== activationRequestSeqRef.current
+      ) {
+        return;
+      }
+
+      setActiveClip(null);
+      setActiveEvent(null);
+      setActiveNetworks([]);
+      setBudgets({});
+      setMinerStatuses({});
+      setActivationBoard(null);
+      setActivationBoardError("");
+      setError(
+        e?.message || "Failed to load activation context."
+      );
+      setLoadingActivation(false);
+    }
+  },
+  [loadBudgetsIndependently, refreshStatus]
+);
 
   const selectSubstrate = useCallback(
     async (name) => {
