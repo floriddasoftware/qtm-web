@@ -284,82 +284,6 @@ function useTapOrLongPress(onTap, onLongPress) {
   };
 }
 
-function PersistedObjectInspector({ item, onNotify }) {
-  const [expanded, setExpanded] = useState(false);
-
-  const serialized = useMemo(
-    () => (item ? JSON.stringify(item, null, 2) : ""),
-    [item]
-  );
-
-  const handleTap = useCallback(() => {
-    setExpanded((prev) => !prev);
-  }, []);
-
-  const handleLongPress = useCallback(async () => {
-    setExpanded(true);
-    try {
-      const ok = await writeClipboardText(serialized);
-      onNotify?.(
-        ok ? "Copied full transaction JSON." : "Unable to copy JSON."
-      );
-    } catch {
-      onNotify?.("Unable to copy JSON.");
-    }
-  }, [serialized, onNotify]);
-
-  const gestures = useTapOrLongPress(handleTap, handleLongPress);
-
-  if (!item) return null;
-
-  return (
-    <div className="min-w-0 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-2 dark:border-zinc-800/80 dark:bg-zinc-950/60">
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        {...gestures}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleTap();
-          }
-        }}
-        className="flex min-w-0 cursor-pointer select-none items-center justify-between gap-2 rounded-md py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/50"
-      >
-        <div className="min-w-0">
-          <div className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-100">
-            Persisted object
-          </div>
-          <div className="truncate text-[10px] text-zinc-500">
-            Tap to {expanded ? "collapse" : "expand"} · Long-press to copy JSON
-          </div>
-        </div>
-        <span className="shrink-0 rounded-md border border-zinc-200/80 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-          {expanded ? "Hide" : "Inspect"}
-        </span>
-      </div>
-
-      {expanded && (
-        <div className="mt-2 min-w-0 border-t border-zinc-200/70 pt-2 dark:border-zinc-800/80">
-          <div className="mb-1.5 flex justify-end">
-            <button
-              type="button"
-              className={btnCompactAction}
-              onClick={handleLongPress}
-            >
-              Copy JSON
-            </button>
-          </div>
-          <pre className="max-h-[55dvh] max-w-full overflow-auto overscroll-contain whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
-            {serialized}
-          </pre>
-        </div>
-      )}
-    </div>
-  );
-}
-
 async function req([method, path], body, signal) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
@@ -401,11 +325,13 @@ async function reqBytes([method, path]) {
     } catch {
       data = message;
     }
-    throw new Error(
+    const err = new Error(
       data?.error ||
         data?.message ||
         (typeof data === "string" ? data : `HTTP ${res.status}`)
     );
+    err.status = res.status;
+    throw err;
   }
   const buffer = await res.arrayBuffer();
   const bytes = new Uint8Array(buffer);
@@ -478,6 +404,100 @@ function bytesToHex(bytes) {
   return Array.from(bytes)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+function extractUnsignedTxHexFromPsbtHex(psbtHex) {
+  const bytes = hexToBytes(psbtHex);
+  let offset = 0;
+
+  function requireBytes(length) {
+    if (
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      offset + length > bytes.length
+    ) {
+      throw new Error("Unexpected end of PSBT data.");
+    }
+  }
+
+  function readByte() {
+    requireBytes(1);
+    return bytes[offset++];
+  }
+
+  function readBytes(length) {
+    requireBytes(length);
+    const result = bytes.slice(offset, offset + length);
+    offset += length;
+    return result;
+  }
+
+  function readU16LE() {
+    return readByte() | (readByte() << 8);
+  }
+
+  function readU32LE() {
+    return (
+      (readByte() |
+        (readByte() << 8) |
+        (readByte() << 16) |
+        (readByte() << 24)) >>>
+      0
+    );
+  }
+
+  function readU64LE() {
+    let value = 0n;
+    for (let i = 0; i < 8; i++) {
+      value |= BigInt(readByte()) << BigInt(i * 8);
+    }
+    return value;
+  }
+
+  function readCompactSize() {
+    const first = readByte();
+    if (first < 0xfd) return first;
+    if (first === 0xfd) return readU16LE();
+    if (first === 0xfe) return readU32LE();
+    const value = readU64LE();
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error("PSBT CompactSize length exceeds safe integer range.");
+    }
+    return Number(value);
+  }
+
+  const magic = readBytes(5);
+  if (
+    magic[0] !== 0x70 ||
+    magic[1] !== 0x73 ||
+    magic[2] !== 0x62 ||
+    magic[3] !== 0x74 ||
+    magic[4] !== 0xff
+  ) {
+    throw new Error("Invalid PSBT magic bytes.");
+  }
+
+  while (true) {
+    const keyLen = readCompactSize();
+    if (keyLen === 0) {
+      break;
+    }
+
+    const key = readBytes(keyLen);
+    const valLen = readCompactSize();
+    const val = readBytes(valLen);
+
+    if (key.length === 1 && key[0] === 0x00) {
+      if (val.length === 0) {
+        throw new Error("PSBT_GLOBAL_UNSIGNED_TX is empty.");
+      }
+      return bytesToHex(val);
+    }
+  }
+
+  throw new Error(
+    "PSBT global map does not contain PSBT_GLOBAL_UNSIGNED_TX (0x00)."
+  );
 }
 
 function decodeBitcoinTransaction(hex) {
@@ -605,94 +625,6 @@ function decodeBitcoinTransaction(hex) {
   };
 }
 
-function computeTransactionTxid(decoded) {
-  if (!decoded || !Array.isArray(decoded.inputs) || !Array.isArray(decoded.outputs)) {
-    return "";
-  }
-  const baseHex = bytesToHex(
-    (() => {
-      const parts = [];
-      const pushU32 = (v) => {
-        const buf = new Uint8Array(4);
-        new DataView(buf.buffer).setUint32(0, v >>> 0, true);
-        parts.push(buf);
-      };
-      const pushU64 = (v) => {
-        const buf = new Uint8Array(8);
-        new DataView(buf.buffer).setBigUint64(0, BigInt(v), true);
-        parts.push(buf);
-      };
-      const pushVarInt = (n) => {
-        if (n < 0xfd) {
-          parts.push(Uint8Array.from([n]));
-        } else if (n <= 0xffff) {
-          const buf = new Uint8Array(3);
-          buf[0] = 0xfd;
-          new DataView(buf.buffer).setUint16(1, n, true);
-          parts.push(buf);
-        } else if (n <= 0xffffffff) {
-          const buf = new Uint8Array(5);
-          buf[0] = 0xfe;
-          new DataView(buf.buffer).setUint32(1, n, true);
-          parts.push(buf);
-        }
-      };
-      pushU32(decoded.version);
-      pushVarInt(decoded.inputs.length);
-      for (const inp of decoded.inputs) {
-        const txidBytes = hexToBytes(inp.txid).reverse();
-        parts.push(txidBytes);
-        pushU32(inp.vout);
-        const sigBytes = hexToBytes(inp.script_sig || "");
-        pushVarInt(sigBytes.length);
-        parts.push(sigBytes);
-        pushU32(inp.sequence);
-      }
-      pushVarInt(decoded.outputs.length);
-      for (const out of decoded.outputs) {
-        pushU64(out.value_sat);
-        const spkBytes = hexToBytes(out.script_pubkey || "");
-        pushVarInt(spkBytes.length);
-        parts.push(spkBytes);
-      }
-      pushU32(decoded.locktime);
-      const total = parts.reduce((acc, p) => acc + p.length, 0);
-      const combined = new Uint8Array(total);
-      let pos = 0;
-      for (const p of parts) {
-        combined.set(p, pos);
-        pos += p.length;
-      }
-      return combined;
-    })()
-  );
-  void baseHex;
-  return "";
-}
-
-function extractSubmissionTxid(txRecord, psbtRecord, inputs) {
-  const candidates = [
-    txRecord?.txid,
-    txRecord?.tx_id,
-    psbtRecord?.txid,
-    psbtRecord?.tx_id,
-    ...(Array.isArray(inputs)
-      ? inputs.map((i) => i?.txid || i?.transaction_id || i?.spending_txid)
-      : []),
-  ];
-  for (const c of candidates) {
-    if (typeof c === "string" && /^[0-9a-fA-F]{64}$/.test(c.trim())) {
-      return c.trim().toLowerCase();
-    }
-  }
-  const decodedInputs = txRecord?.decoded?.inputs;
-  if (Array.isArray(decodedInputs) && decodedInputs.length > 0) {
-    const computed = computeTransactionTxid(txRecord.decoded);
-    if (computed) return computed;
-  }
-  return "";
-}
-
 function InputIndexAutocomplete({
   submission,
   rowIndex,
@@ -790,6 +722,134 @@ function InputIndexAutocomplete({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function UnsignedTransactionSummary({
+  substrate,
+  activation,
+  network,
+  submission,
+  flow,
+  decoded,
+}) {
+  const inputs = Array.isArray(decoded?.inputs) ? decoded.inputs : [];
+  const outputs = Array.isArray(decoded?.outputs) ? decoded.outputs : [];
+
+  return (
+    <div className="space-y-2 rounded-lg border border-zinc-200/90 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+          Unsigned transaction · Ready for signing
+        </span>
+        <span className="rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 font-mono text-[10px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
+          Submission #{submission}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+        {[
+          ["Substrate", substrate || "—"],
+          ["Activation", activation ?? "—"],
+          ["Network", network || "—"],
+          ["Submission", `#${submission}`],
+          ["Observation flow", flow || "—"],
+        ].map(([label, value]) => (
+          <div key={label} className={metricBox}>
+            <div className="text-[10px] text-zinc-500">{label}</div>
+            <div className="mt-0.5 truncate font-mono text-[11px] font-semibold">
+              {value}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        {[
+          ["Version", decoded?.version ?? "—"],
+          ["Locktime", decoded?.locktime ?? "—"],
+          ["Total inputs", inputs.length],
+          ["Total outputs", outputs.length],
+        ].map(([label, value]) => (
+          <div key={label} className={metricBox}>
+            <div className="text-[10px] text-zinc-500">{label}</div>
+            <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums">
+              {value}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-1">
+        <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+          Inputs ({inputs.length})
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-zinc-200/80 dark:border-zinc-800">
+          <table className="w-full min-w-[460px] border-collapse text-left text-[11px]">
+            <thead>
+              <tr className="border-b border-zinc-200 bg-zinc-50/70 text-[10px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60">
+                <th className="px-2 py-1 font-medium">Index</th>
+                <th className="px-2 py-1 font-medium">Outpoint (txid:vout)</th>
+                <th className="px-2 py-1 font-medium">Sequence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {inputs.map((inp) => (
+                <tr
+                  key={`unsigned-in-${submission}-${inp.index}`}
+                  className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
+                >
+                  <td className="px-2 py-1 font-mono tabular-nums">
+                    {inp.index}
+                  </td>
+                  <td className="break-all px-2 py-1 font-mono text-[10px]">
+                    {inp.txid}:{inp.vout}
+                  </td>
+                  <td className="px-2 py-1 font-mono tabular-nums">
+                    {inp.sequence}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+          Outputs ({outputs.length})
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-zinc-200/80 dark:border-zinc-800">
+          <table className="w-full min-w-[480px] border-collapse text-left text-[11px]">
+            <thead>
+              <tr className="border-b border-zinc-200 bg-zinc-50/70 text-[10px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60">
+                <th className="px-2 py-1 font-medium">Index</th>
+                <th className="px-2 py-1 font-medium">Amount (sat)</th>
+                <th className="px-2 py-1 font-medium">Script</th>
+              </tr>
+            </thead>
+            <tbody>
+              {outputs.map((out) => (
+                <tr
+                  key={`unsigned-out-${submission}-${out.index}`}
+                  className="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60"
+                >
+                  <td className="px-2 py-1 font-mono tabular-nums">
+                    {out.index}
+                  </td>
+                  <td className="px-2 py-1 font-mono tabular-nums">
+                    {out.value_sat.toString()}
+                  </td>
+                  <td className="break-all px-2 py-1 font-mono text-[10px]">
+                    {out.script_pubkey || "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1268,6 +1328,8 @@ function WirePacketsPanel({
   data,
   error,
   maxEvents,
+  network,
+  activeClip,
   observationFlow,
   activeEvent,
   inputsBySubmission,
@@ -1285,7 +1347,6 @@ function WirePacketsPanel({
   setSignedTransactionOpenBySubmission,
   panelBusy,
   onLoadSubmissionTransaction,
-  onEnsureSigningTransaction,
   onSignSubmission,
   onNotify,
 }) {
@@ -1305,32 +1366,47 @@ function WirePacketsPanel({
     }
   })();
 
-  function getAuthoritativeInputCount(submission) {
-    const txRecord = transactionBySubmission?.[submission];
-    const decodedInputs = txRecord?.decoded?.inputs;
-    if (Array.isArray(decodedInputs)) {
-      return decodedInputs.length;
+  function getUnsignedDecoded(submission) {
+    const record = psbtBySubmission?.[submission];
+    if (record?.unsignedTransaction?.decoded) {
+      return record.unsignedTransaction.decoded;
+    }
+    if (record?.hex) {
+      try {
+        const unsignedHex = extractUnsignedTxHexFromPsbtHex(record.hex);
+        return decodeBitcoinTransaction(unsignedHex);
+      } catch {
+        return null;
+      }
     }
     return null;
   }
 
-  async function openSigningForm(submission) {
+  function getAuthoritativeInputCount(submission) {
+    const decoded = getUnsignedDecoded(submission);
+    if (Array.isArray(decoded?.inputs)) {
+      return decoded.inputs.length;
+    }
+    return null;
+  }
+
+  async function openSigningForm(submission, packets) {
     setSigningFormError("");
     setSigningLoadingSubmission(submission);
 
     try {
-      const loadedTx = await onEnsureSigningTransaction(submission);
-      const decodedInputs = loadedTx?.decoded?.inputs;
-      if (!Array.isArray(decodedInputs)) {
+      const psbtRecord = await onLoadSubmissionPsbt(submission, packets);
+      const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
+      if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
         throw new Error(
-          `Unable to decode transaction for submission #${submission}.`
+          `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
         );
       }
 
-      const inputCount = decodedInputs.length;
+      const inputCount = decodedUnsigned.inputs.length;
       if (inputCount <= 0) {
         throw new Error(
-          `Submission #${submission} transaction has no inputs to sign.`
+          `Submission #${submission} unsigned transaction has no inputs to sign.`
         );
       }
 
@@ -1364,24 +1440,22 @@ function WirePacketsPanel({
         }
       }
 
-      const rows = [
-        {
-          input_index: 0,
-          private_key: "",
-          sighash_type: "",
-        },
-      ];
-
       setSigningKeysBySubmission((prev) => ({
         ...prev,
-        [submission]: rows,
+        [submission]: [
+          {
+            input_index: 0,
+            private_key: "",
+            sighash_type: "",
+          },
+        ],
       }));
       setSigningSubmission(submission);
     } catch (e) {
       setSigningSubmission(null);
       setSigningFormError(
         e?.message ||
-          `Failed to load transaction data for submission #${submission}.`
+          `Failed to load unsigned PSBT transaction for submission #${submission}.`
       );
     } finally {
       setSigningLoadingSubmission(null);
@@ -1414,7 +1488,7 @@ function WirePacketsPanel({
     const inputCount = getAuthoritativeInputCount(submission);
     if (inputCount == null || inputCount <= 0) {
       setSigningFormError(
-        "Transaction input count is unavailable. Re-open the signing form."
+        "Unsigned transaction input count is unavailable. Re-open the signing form."
       );
       return;
     }
@@ -1472,7 +1546,7 @@ function WirePacketsPanel({
     const inputCount = getAuthoritativeInputCount(submission);
     if (inputCount == null || inputCount <= 0) {
       throw new Error(
-        "Decoded transaction input count is unavailable for validation."
+        "Decoded unsigned transaction input count is unavailable for validation."
       );
     }
 
@@ -1707,13 +1781,8 @@ function WirePacketsPanel({
               signedTransactionOpenBySubmission?.[submission]
             );
 
-            const submissionTxid = extractSubmissionTxid(
-              subTransaction,
-              subPsbt,
-              subInputs
-            );
-
-            const signingTxInputs = subTransaction?.decoded?.inputs;
+            const unsignedDecoded = getUnsignedDecoded(submission);
+            const signingTxInputs = unsignedDecoded?.inputs;
             const signingInputCount = Array.isArray(signingTxInputs)
               ? signingTxInputs.length
               : 0;
@@ -1790,7 +1859,7 @@ function WirePacketsPanel({
                           className={btnCompactAction}
                           disabled={subPsbtLoading}
                           onClick={() =>
-                            onLoadSubmissionPsbt(submission, packets)
+                            void onLoadSubmissionPsbt(submission, packets)
                           }
                         >
                           {subPsbtLoading ? "Loading PSBT…" : "PSBT"}
@@ -1808,14 +1877,14 @@ function WirePacketsPanel({
                               setSigningSubmission(null);
                               setSigningFormError("");
                             } else {
-                              void openSigningForm(submission);
+                              void openSigningForm(submission, packets);
                             }
                           }}
                         >
                           {panelBusy === `signing:${submission}`
                             ? "Signing…"
                             : signingLoadingSubmission === submission
-                              ? "Loading tx…"
+                              ? "Loading PSBT…"
                               : signingSubmission === submission
                                 ? "Close signing"
                                 : "Sign"}
@@ -1841,7 +1910,9 @@ function WirePacketsPanel({
                               !subTransaction &&
                               !subTransactionLoading
                             ) {
-                              void onLoadSubmissionTransaction(submission);
+                              void onLoadSubmissionTransaction(submission).catch(
+                                () => {}
+                              );
                             }
                           }}
                         >
@@ -1882,11 +1953,8 @@ function WirePacketsPanel({
                               <div className="text-xs font-semibold">
                                 Transaction signing · #{submission}
                               </div>
-                              <div className="mt-0.5 truncate font-mono text-[10px] text-zinc-600 dark:text-zinc-400">
-                                txid: {submissionTxid || "—"}
-                              </div>
                               <p className="text-[10px] text-zinc-500">
-                                Authoritative transaction inputs:{" "}
+                                Authoritative unsigned inputs:{" "}
                                 {signingInputCount} (indexes 0–
                                 {Math.max(0, signingInputCount - 1)}).
                               </p>
@@ -1896,6 +1964,15 @@ function WirePacketsPanel({
                               {signingRows.length}/{signingInputCount} keys
                             </span>
                           </div>
+
+                          <UnsignedTransactionSummary
+                            substrate={activeClip?.substrate}
+                            activation={activeClip?.activation}
+                            network={network}
+                            submission={submission}
+                            flow={observationFlow}
+                            decoded={unsignedDecoded}
+                          />
 
                           {signingRows.map((key, index) => {
                             const assignedOtherIndexes = new Set(
@@ -2230,7 +2307,7 @@ function NetworkCard(props) {
   }
 
   async function loadSubmissionPsbt(submission, packets) {
-    if (!Number.isSafeInteger(submission) || submission < 0) return;
+    if (!Number.isSafeInteger(submission) || submission < 0) return null;
 
     setPsbtLoadingBySubmission((prev) => ({
       ...prev,
@@ -2245,34 +2322,51 @@ function NetworkCard(props) {
     try {
       const [psbt, inputResponse] = await Promise.all([
         onSubmissionPsbt(submission),
-        onSubmissionInputs(submission),
+        onSubmissionInputs(submission).catch(() => null),
       ]);
 
       const inputs = Array.isArray(inputResponse)
         ? inputResponse
         : Array.isArray(inputResponse?.inputs)
           ? inputResponse.inputs
-          : [];
+          : psbtBySubmission?.[submission]?.inputs || [];
 
-      setInputsBySubmission((prev) => ({
-        ...prev,
-        [submission]: inputs,
-      }));
+      const unsignedHex = extractUnsignedTxHexFromPsbtHex(psbt.hex);
+      const decodedUnsigned = decodeBitcoinTransaction(unsignedHex);
+
+      if (Array.isArray(inputResponse) || Array.isArray(inputResponse?.inputs)) {
+        setInputsBySubmission((prev) => ({
+          ...prev,
+          [submission]: inputs,
+        }));
+      }
+
+      const record = {
+        ...psbt,
+        inputs,
+        packets: Array.isArray(packets)
+          ? packets
+          : psbtBySubmission?.[submission]?.packets || [],
+        unsignedTransaction: {
+          hex: unsignedHex,
+          decoded: decodedUnsigned,
+        },
+      };
 
       setPsbtBySubmission((prev) => ({
         ...prev,
-        [submission]: {
-          ...psbt,
-          inputs,
-          packets: Array.isArray(packets) ? packets : [],
-        },
+        [submission]: record,
       }));
+
+      return record;
     } catch (e) {
+      const msg =
+        e?.message || `Failed to load PSBT for submission #${submission}.`;
       setPsbtErrorBySubmission((prev) => ({
         ...prev,
-        [submission]:
-          e?.message || `Failed to load PSBT for submission #${submission}.`,
+        [submission]: msg,
       }));
+      throw new Error(msg);
     } finally {
       setPsbtLoadingBySubmission((prev) => ({
         ...prev,
@@ -2295,10 +2389,9 @@ function NetworkCard(props) {
       }));
 
       try {
-        const [transaction, inputResponse, psbtResponse] = await Promise.all([
+        const [transaction, inputResponse] = await Promise.all([
           onSubmissionTransaction(submission),
-          onSubmissionInputs(submission),
-          onSubmissionPsbt(submission).catch(() => null),
+          onSubmissionInputs(submission).catch(() => null),
         ]);
         const inputs = Array.isArray(inputResponse)
           ? inputResponse
@@ -2306,38 +2399,18 @@ function NetworkCard(props) {
             ? inputResponse.inputs
             : [];
         const decoded = decodeBitcoinTransaction(transaction.hex);
-        const prevoutScripts = {};
 
-        for (const entry of packetData?.submissions || []) {
-          for (const packet of entry?.packets || []) {
-            if (packet?.txid && packet?.vout != null && packet?.script_pubkey) {
-              const key = `${String(packet.txid).toLowerCase()}:${Number(packet.vout)}`;
-              prevoutScripts[key] = packet.script_pubkey;
-            }
-          }
-        }
-
-        if (psbtResponse) {
-          setPsbtBySubmission((prev) => ({
+        if (Array.isArray(inputResponse) || Array.isArray(inputResponse?.inputs)) {
+          setInputsBySubmission((prev) => ({
             ...prev,
-            [submission]: {
-              ...psbtResponse,
-              inputs,
-              packets: prev[submission]?.packets || [],
-            },
+            [submission]: inputs,
           }));
         }
-
-        setInputsBySubmission((prev) => ({
-          ...prev,
-          [submission]: inputs,
-        }));
 
         const txRecord = {
           ...transaction,
           decoded,
           inputs,
-          prevoutScripts,
         };
 
         setTransactionBySubmission((prev) => ({
@@ -2348,8 +2421,10 @@ function NetworkCard(props) {
         return txRecord;
       } catch (e) {
         const msg =
-          e?.message ||
-          `Failed to load persisted transaction for submission #${submission}.`;
+          e?.status === 404
+            ? `Signed Bitcoin transaction not found for submission #${submission}.`
+            : e?.message ||
+              `Failed to load persisted transaction for submission #${submission}.`;
         setTransactionErrorBySubmission((prev) => ({
           ...prev,
           [submission]: msg,
@@ -2362,23 +2437,7 @@ function NetworkCard(props) {
         }));
       }
     },
-    [
-      onSubmissionInputs,
-      onSubmissionPsbt,
-      onSubmissionTransaction,
-      packetData?.submissions,
-    ]
-  );
-
-  const ensureSigningTransaction = useCallback(
-    async (submission) => {
-      const existing = transactionBySubmission?.[submission];
-      if (existing?.decoded && Array.isArray(existing.decoded.inputs)) {
-        return existing;
-      }
-      return loadSubmissionTransaction(submission);
-    },
-    [loadSubmissionTransaction, transactionBySubmission]
+    [onSubmissionInputs, onSubmissionTransaction]
   );
 
   const handleSignSubmission = useCallback(
@@ -2397,7 +2456,7 @@ function NetworkCard(props) {
           [submission]: true,
         }));
 
-        await loadSubmissionTransaction(submission);
+        await loadSubmissionTransaction(submission).catch(() => {});
 
         return true;
       } catch (e) {
@@ -2672,6 +2731,8 @@ function NetworkCard(props) {
           data={packetData}
           error={packetError}
           maxEvents={maxEvents}
+          network={network}
+          activeClip={activeClip}
           observationFlow={observationFlow}
           activeEvent={activeEvent}
           inputsBySubmission={inputsBySubmission}
@@ -2691,7 +2752,6 @@ function NetworkCard(props) {
           }
           panelBusy={panelBusy}
           onLoadSubmissionTransaction={loadSubmissionTransaction}
-          onEnsureSigningTransaction={ensureSigningTransaction}
           onSignSubmission={handleSignSubmission}
           onNotify={onNotify}
         />
