@@ -906,23 +906,10 @@ function JsonPanel({ title, value, error, openByDefault = false }) {
   );
 }
 
-function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
+function SubmissionPsbtPanel({ data, loading, error }) {
   if (!loading && !error && !data) return null;
 
-  const inputList = Array.isArray(inputs) ? inputs : [];
-  const outputList = Array.isArray(packets) ? packets : [];
-  const inputTotal = inputList.reduce(
-    (sum, item) => sum + BigInt(item?.value ?? 0),
-    0n
-  );
-  const outputTotal = outputList.reduce(
-    (sum, item) => sum + BigInt(item?.value_sat ?? 0),
-    0n
-  );
-  const fee =
-    inputList.length > 0 && outputList.length > 0
-      ? inputTotal - outputTotal
-      : null;
+  const unsignedTransaction = data?.unsignedTransaction?.decoded;
 
   return (
     <details open className={`mt-1.5 min-w-0 ${subCard}`}>
@@ -930,6 +917,7 @@ function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
         <span className="min-w-0 truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100">
           Persisted PSBT
         </span>
+
         {data && (
           <span className="shrink-0 rounded-md border border-zinc-200/80 bg-white px-2 py-0.5 font-mono text-[10px] tabular-nums text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
             {data.byte_length.toLocaleString()} bytes
@@ -939,40 +927,42 @@ function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
 
       <div className="mt-1.5 min-w-0 space-y-1.5 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
         {loading ? (
-          <p className="animate-pulse text-xs text-zinc-500">Loading PSBT…</p>
+          <p className="animate-pulse text-xs text-zinc-500">
+            Loading PSBT…
+          </p>
         ) : error ? (
-          <p className={`whitespace-pre-wrap break-words ${errText}`}>{error}</p>
+          <p className={`whitespace-pre-wrap break-words ${errText}`}>
+            {error}
+          </p>
         ) : data ? (
           <>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {[
-                ["Inputs", inputList.length],
-                ["Outputs", outputList.length],
-                ["Input value", `${inputTotal.toString()} sat`],
-                ["Output value", `${outputTotal.toString()} sat`],
-              ].map(([label, value]) => (
-                <div key={label} className={metricBox}>
-                  <div className="text-[10px] text-zinc-500">{label}</div>
-                  <div className="mt-0.5 break-all text-xs font-semibold tabular-nums">
-                    {value}
+            {unsignedTransaction && (
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className={metricBox}>
+                  <div className="text-[10px] text-zinc-500">
+                    Unsigned inputs
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold tabular-nums">
+                    {unsignedTransaction.inputs.length}
                   </div>
                 </div>
-              ))}
-            </div>
-            {fee !== null && (
-              <div className={metricBox}>
-                <div className="text-[10px] text-zinc-500">
-                  Input minus output value
-                </div>
-                <div className="mt-0.5 text-xs font-semibold tabular-nums">
-                  {fee.toString()} sat
+
+                <div className={metricBox}>
+                  <div className="text-[10px] text-zinc-500">
+                    Unsigned outputs
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold tabular-nums">
+                    {unsignedTransaction.outputs.length}
+                  </div>
                 </div>
               </div>
             )}
+
             <details className="min-w-0">
               <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
                 PSBT serialized hex
               </summary>
+
               <pre className="mt-1 max-h-[55dvh] max-w-full overflow-auto overscroll-contain whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
                 {data.hex}
               </pre>
@@ -1390,12 +1380,12 @@ function WirePacketsPanel({
     return null;
   }
 
-  async function openSigningForm(submission, packets) {
+  async function openSigningForm(submission) {
     setSigningFormError("");
     setSigningLoadingSubmission(submission);
 
     try {
-      const psbtRecord = await onLoadSubmissionPsbt(submission, packets);
+       const psbtRecord = await onLoadSubmissionPsbt(submission);
       const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
       if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
         throw new Error(
@@ -1859,8 +1849,8 @@ function WirePacketsPanel({
                           className={btnCompactAction}
                           disabled={subPsbtLoading}
                           onClick={() =>
-                            void onLoadSubmissionPsbt(submission, packets)
-                          }
+  void onLoadSubmissionPsbt(submission)
+}
                         >
                           {subPsbtLoading ? "Loading PSBT…" : "PSBT"}
                         </button>
@@ -1877,7 +1867,7 @@ function WirePacketsPanel({
                               setSigningSubmission(null);
                               setSigningFormError("");
                             } else {
-                              void openSigningForm(submission, packets);
+                              void openSigningForm(submission);
                             }
                           }}
                         >
@@ -2132,12 +2122,10 @@ function WirePacketsPanel({
                     )}
 
                     <SubmissionPsbtPanel
-                      data={subPsbt}
-                      inputs={subPsbt?.inputs}
-                      packets={subPsbt?.packets}
-                      loading={subPsbtLoading}
-                      error={subPsbtError}
-                    />
+  data={subPsbt}
+  loading={subPsbtLoading}
+  error={subPsbtError}
+/>
 
                     <SubmissionInputsPanel
                       items={subInputs}
@@ -2306,74 +2294,73 @@ function NetworkCard(props) {
     setPanelBusy("");
   }
 
-  async function loadSubmissionPsbt(submission, packets) {
-    if (!Number.isSafeInteger(submission) || submission < 0) return null;
+async function loadSubmissionPsbt(submission) {
+  if (!Number.isSafeInteger(submission) || submission < 0) {
+    return null;
+  }
 
-    setPsbtLoadingBySubmission((prev) => ({
+  setPsbtLoadingBySubmission((prev) => ({
+    ...prev,
+    [submission]: true,
+  }));
+
+  setPsbtErrorBySubmission((prev) => ({
+    ...prev,
+    [submission]: "",
+  }));
+
+  try {
+    // Use the existing PSBT route only.
+    const psbt = await onSubmissionPsbt(submission);
+
+    if (!psbt || typeof psbt.hex !== "string" || !psbt.hex) {
+      throw new Error(
+        `Empty PSBT response for submission #${submission}.`
+      );
+    }
+
+    // Extract the unsigned transaction from the actual PSBT.
+    const unsignedHex = extractUnsignedTxHexFromPsbtHex(psbt.hex);
+
+    const decodedUnsigned = decodeBitcoinTransaction(unsignedHex);
+
+    if (!Array.isArray(decodedUnsigned.inputs)) {
+      throw new Error(
+        `Unable to decode unsigned transaction for submission #${submission}.`
+      );
+    }
+
+    const record = {
+      ...psbt,
+      unsignedTransaction: {
+        hex: unsignedHex,
+        decoded: decodedUnsigned,
+      },
+    };
+
+    setPsbtBySubmission((prev) => ({
       ...prev,
-      [submission]: true,
+      [submission]: record,
     }));
+
+    return record;
+  } catch (e) {
+    const msg =
+      e?.message || `Failed to load PSBT for submission #${submission}.`;
 
     setPsbtErrorBySubmission((prev) => ({
       ...prev,
-      [submission]: "",
+      [submission]: msg,
     }));
 
-    try {
-      const [psbt, inputResponse] = await Promise.all([
-        onSubmissionPsbt(submission),
-        onSubmissionInputs(submission).catch(() => null),
-      ]);
-
-      const inputs = Array.isArray(inputResponse)
-        ? inputResponse
-        : Array.isArray(inputResponse?.inputs)
-          ? inputResponse.inputs
-          : psbtBySubmission?.[submission]?.inputs || [];
-
-      const unsignedHex = extractUnsignedTxHexFromPsbtHex(psbt.hex);
-      const decodedUnsigned = decodeBitcoinTransaction(unsignedHex);
-
-      if (Array.isArray(inputResponse) || Array.isArray(inputResponse?.inputs)) {
-        setInputsBySubmission((prev) => ({
-          ...prev,
-          [submission]: inputs,
-        }));
-      }
-
-      const record = {
-        ...psbt,
-        inputs,
-        packets: Array.isArray(packets)
-          ? packets
-          : psbtBySubmission?.[submission]?.packets || [],
-        unsignedTransaction: {
-          hex: unsignedHex,
-          decoded: decodedUnsigned,
-        },
-      };
-
-      setPsbtBySubmission((prev) => ({
-        ...prev,
-        [submission]: record,
-      }));
-
-      return record;
-    } catch (e) {
-      const msg =
-        e?.message || `Failed to load PSBT for submission #${submission}.`;
-      setPsbtErrorBySubmission((prev) => ({
-        ...prev,
-        [submission]: msg,
-      }));
-      throw new Error(msg);
-    } finally {
-      setPsbtLoadingBySubmission((prev) => ({
-        ...prev,
-        [submission]: false,
-      }));
-    }
+    throw new Error(msg);
+  } finally {
+    setPsbtLoadingBySubmission((prev) => ({
+      ...prev,
+      [submission]: false,
+    }));
   }
+}
 
   const loadSubmissionTransaction = useCallback(
     async (submission) => {
