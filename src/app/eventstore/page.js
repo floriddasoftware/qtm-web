@@ -86,10 +86,10 @@ const ROUTES = {
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/transaction`,
   ],
 
-  signing: ({ name, activation, network, submission }) => [
+  signing: ({ name, activation, network, submission, flow, delta }) => [
   "POST",
-  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign`,
-  ],
+  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
+],
 
   networkBoard: ({ name, activation, network }) => [
     "GET",
