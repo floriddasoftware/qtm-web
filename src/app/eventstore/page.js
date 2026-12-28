@@ -109,8 +109,6 @@ const btnCompactAction =
   "inline-flex min-h-[28px] items-center justify-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs transition-colors duration-200 ease-out hover:border-zinc-300 hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80";
 const btnSign =
   "inline-flex min-h-[28px] items-center justify-center rounded-md border border-emerald-200/70 bg-transparent px-2 py-0.5 text-[11px] font-medium text-zinc-800 transition-colors duration-200 ease-out hover:border-emerald-300 active:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/30 disabled:pointer-events-none disabled:opacity-40 dark:border-emerald-800/60 dark:bg-transparent dark:text-zinc-100 dark:hover:border-emerald-700/80 dark:active:border-emerald-600 dark:focus-visible:ring-emerald-500/25";
-const btnCoordinate =
-  "inline-flex min-h-[28px] items-center justify-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-700 shadow-2xs transition-all duration-200 ease-out hover:border-emerald-300 hover:bg-emerald-50 active:scale-[0.98] active:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:border-emerald-700 dark:hover:bg-emerald-950/60 dark:active:bg-emerald-950";
 const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white shadow-2xs hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200`;
 const btnSuccess = `${btn} border-emerald-200/90 bg-emerald-50/90 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100/80 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950/90`;
 const btnError = `${btn} border-rose-200/90 bg-rose-50/90 text-rose-700 hover:border-rose-300 hover:bg-rose-100/80 dark:border-rose-900/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-950/90`;
@@ -478,52 +476,6 @@ function bytesToHex(bytes) {
   return Array.from(bytes)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
-}
-
-// Returns the unsigned transaction (global key 0x00) carried by a PSBT.
-function unsignedTransactionHexFromPsbt(psbtHex) {
-  const bytes = hexToBytes(psbtHex);
-  if (bytesToHex(bytes.slice(0, 5)) !== "70736274ff") {
-    throw new Error("Persisted PSBT has an invalid header.");
-  }
-
-  let offset = 5;
-
-  function readField() {
-    const first = bytes[offset++];
-    const width = first === 0xfd ? 2 : first === 0xfe ? 4 : 0;
-    if (first === undefined || first === 0xff) {
-      throw new Error("Persisted PSBT is truncated or malformed.");
-    }
-    let length = width ? 0 : first;
-    for (let i = 0; i < width; i++) {
-      length += bytes[offset++] * 256 ** i;
-    }
-    if (!Number.isSafeInteger(length) || offset + length > bytes.length) {
-      throw new Error("Persisted PSBT is truncated or malformed.");
-    }
-    const field = bytes.slice(offset, offset + length);
-    offset += length;
-    return field;
-  }
-
-  while (offset < bytes.length) {
-    const key = readField();
-    if (!key.length) break;
-    const value = readField();
-    if (key.length === 1 && key[0] === 0x00) return bytesToHex(value);
-  }
-
-  throw new Error("Persisted PSBT does not contain a transaction.");
-}
-
-// Lowest transaction input index not held by any signing row, or null.
-function nextFreeInputIndex(rows, inputCount) {
-  const used = new Set(rows.map((row) => row.input_index));
-  for (let index = 0; index < inputCount; index++) {
-    if (!used.has(index)) return index;
-  }
-  return null;
 }
 
 function decodeBitcoinTransaction(hex) {
@@ -1142,17 +1094,12 @@ function WirePacketsPanel({
   setSignedTransactionOpenBySubmission,
   panelBusy,
   onLoadSubmissionTransaction,
-  onFetchPsbt,
   onSignSubmission,
   onNotify,
 }) {
   const [signingSubmission, setSigningSubmission] = useState(null);
   const [signingKeysBySubmission, setSigningKeysBySubmission] = useState({});
   const [signingFormError, setSigningFormError] = useState("");
-  const [inputCountBySubmission, setInputCountBySubmission] = useState({});
-  const [loadingSigning, setLoadingSigning] = useState(null);
-  const [signingLoadError, setSigningLoadError] = useState(null);
-  const [indexSelector, setIndexSelector] = useState(null);
 
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
@@ -1165,54 +1112,36 @@ function WirePacketsPanel({
     }
   })();
 
-  async function openSigningForm(submission) {
+  function openSigningForm(submission, inputs) {
     setSigningFormError("");
-    setSigningLoadError(null);
-    setIndexSelector(null);
-    setSigningSubmission(null);
-    setLoadingSigning(submission);
+    const existing = signingKeysBySubmission[submission];
 
-    try {
-      const psbt = await onFetchPsbt(submission);
-      const inputCount = decodeBitcoinTransaction(
-        unsignedTransactionHexFromPsbt(psbt?.hex)
-      ).inputs.length;
-
-      if (!inputCount) {
-        throw new Error("The transaction has no inputs to sign.");
-      }
-
-      setInputCountBySubmission((prev) => ({
-        ...prev,
-        [submission]: inputCount,
-      }));
-
-      setSigningKeysBySubmission((prev) => {
-        const existing = (prev[submission] || []).filter(
-          (row) => row.input_index === "" || row.input_index < inputCount
-        );
-
-        return {
-          ...prev,
-          [submission]: existing.length
-            ? existing
-            : Array.from({ length: inputCount }, (_, inputIndex) => ({
-                input_index: inputIndex,
-                private_key: "",
-                sighash_type: "",
-              })),
-        };
-      });
-
+    if (existing?.length) {
       setSigningSubmission(submission);
-    } catch (e) {
-      setSigningLoadError({
-        submission,
-        message: e?.message || "Failed to load the transaction for signing.",
-      });
-    } finally {
-      setLoadingSigning(null);
+      return;
     }
+
+    const rows =
+      Array.isArray(inputs) && inputs.length
+        ? inputs.map((input) => ({
+            input_index: Number(input.input_index),
+            private_key: "",
+            sighash_type: "",
+          }))
+        : [
+            {
+              input_index: 0,
+              private_key: "",
+              sighash_type: "",
+            },
+          ];
+
+    setSigningKeysBySubmission((prev) => ({
+      ...prev,
+      [submission]: rows,
+    }));
+
+    setSigningSubmission(submission);
   }
 
   function updateSigningKey(submission, index, field, value) {
@@ -1241,17 +1170,18 @@ function WirePacketsPanel({
     setSigningFormError("");
     setSigningKeysBySubmission((prev) => {
       const keys = prev[submission] || [];
-      const inputCount = inputCountBySubmission[submission] || 0;
-      const inputIndex = nextFreeInputIndex(keys, inputCount);
-
-      if (inputIndex === null || keys.length >= inputCount) return prev;
+      const nextIndex =
+        keys.reduce(
+          (max, key) => Math.max(max, Number(key.input_index) || 0),
+          -1
+        ) + 1;
 
       return {
         ...prev,
         [submission]: [
           ...keys,
           {
-            input_index: inputIndex,
+            input_index: nextIndex,
             private_key: "",
             sighash_type: "",
           },
@@ -1262,18 +1192,12 @@ function WirePacketsPanel({
 
   function removeSigningKey(submission, index) {
     setSigningFormError("");
-    setIndexSelector(null);
     setSigningKeysBySubmission((prev) => ({
       ...prev,
       [submission]: (prev[submission] || []).filter(
         (_, position) => position !== index
       ),
     }));
-  }
-
-  function selectInputIndex(submission, position, inputIndex) {
-    updateSigningKey(submission, position, "input_index", inputIndex);
-    setIndexSelector(null);
   }
 
   async function submitSigningRequest(submission) {
@@ -1283,33 +1207,13 @@ function WirePacketsPanel({
       throw new Error("At least one input signing key is required.");
     }
 
-    const inputCount = inputCountBySubmission[submission];
-
-    if (!inputCount) {
-      throw new Error("Transaction data is not loaded. Reopen signing.");
-    }
-
-    // qtm-api signs only when every input has exactly one key.
-    if (rows.length !== inputCount) {
-      throw new Error(
-        `This transaction needs exactly ${inputCount} input key(s).`
-      );
-    }
-
     const indexes = new Set();
 
     const keys = rows.map((row) => {
       const inputIndex = Number(row.input_index);
 
-      if (
-        row.input_index === "" ||
-        !Number.isSafeInteger(inputIndex) ||
-        inputIndex < 0 ||
-        inputIndex >= inputCount
-      ) {
-        throw new Error(
-          `Select an input index from 0 to ${inputCount - 1} for every key.`
-        );
+      if (!Number.isSafeInteger(inputIndex) || inputIndex < 0) {
+        throw new Error("Every input must have a valid input index.");
       }
 
       if (indexes.has(inputIndex)) {
@@ -1594,24 +1498,19 @@ function WirePacketsPanel({
                         <button
                           type="button"
                           className={btnSign}
-                          disabled={
-                            Boolean(panelBusy) || loadingSigning !== null
-                          }
+                          disabled={Boolean(panelBusy)}
                           onClick={() => {
                             if (signingSubmission === submission) {
                               setSigningSubmission(null);
                               setSigningFormError("");
-                              setIndexSelector(null);
                             } else {
-                              void openSigningForm(submission);
+                              openSigningForm(submission, subInputs);
                             }
                           }}
                         >
                           {panelBusy === `signing:${submission}`
                             ? "Signing…"
-                            : loadingSigning === submission
-                              ? "Loading…"
-                              : signingSubmission === submission
+                            : signingSubmission === submission
                               ? "Close signing"
                               : "Sign"}
                         </button>
@@ -1643,12 +1542,6 @@ function WirePacketsPanel({
                           📁🟢
                         </button>
                       </div>
-                    )}
-
-                    {signingLoadError?.submission === submission && (
-                      <p role="alert" className={`mt-1.5 ${errText}`}>
-                        {signingLoadError.message}
-                      </p>
                     )}
 
                     {signingSubmission === submission && (
@@ -1709,135 +1602,25 @@ function WirePacketsPanel({
                                 </button>
                               </div>
 
-                              <div
-                                onBlur={(event) => {
-                                  if (
-                                    !event.currentTarget.contains(
-                                      event.relatedTarget
+                              <label className="block text-[11px] text-zinc-500">
+                                Input index
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  required
+                                  value={key.input_index}
+                                  onChange={(event) =>
+                                    updateSigningKey(
+                                      submission,
+                                      index,
+                                      "input_index",
+                                      event.target.value
                                     )
-                                  ) {
-                                    setIndexSelector(null);
                                   }
-                                }}
-                              >
-                                {(() => {
-                                  const inputCount =
-                                    inputCountBySubmission[submission] || 0;
-                                  const open = indexSelector?.position === index;
-                                  const query = open
-                                    ? indexSelector.query
-                                    : null;
-                                  const taken = new Set(
-                                    (signingKeysBySubmission[submission] || [])
-                                      .filter((_, position) => position !== index)
-                                      .map((row) => row.input_index)
-                                  );
-                                  const suggestions = open
-                                    ? Array.from(
-                                        { length: inputCount },
-                                        (_, value) => value
-                                      ).filter(
-                                        (value) =>
-                                          !taken.has(value) &&
-                                          String(value).startsWith(query ?? "")
-                                      )
-                                    : [];
-
-                                  return (
-                                    <>
-                                      <label className="block text-[11px] text-zinc-500">
-                                        Input index · 0–{inputCount - 1}
-                                        <input
-                                          type="text"
-                                          inputMode="numeric"
-                                          autoComplete="off"
-                                          placeholder="Select index"
-                                          value={query ?? key.input_index}
-                                          onFocus={() =>
-                                            setIndexSelector({
-                                              position: index,
-                                              query: null,
-                                            })
-                                          }
-                                          onClick={() => {
-                                            if (!open) {
-                                              setIndexSelector({
-                                                position: index,
-                                                query: null,
-                                              });
-                                            }
-                                          }}
-                                          onChange={(event) => {
-                                            updateSigningKey(
-                                              submission,
-                                              index,
-                                              "input_index",
-                                              ""
-                                            );
-                                            setIndexSelector({
-                                              position: index,
-                                              query: event.target.value.replace(
-                                                /\D/g,
-                                                ""
-                                              ),
-                                            });
-                                          }}
-                                          onKeyDown={(event) => {
-                                            if (event.key === "Escape") {
-                                              setIndexSelector(null);
-                                            }
-                                            if (event.key === "Enter" && open) {
-                                              event.preventDefault();
-                                              if (suggestions.length) {
-                                                selectInputIndex(
-                                                  submission,
-                                                  index,
-                                                  suggestions.includes(
-                                                    Number(query)
-                                                  )
-                                                    ? Number(query)
-                                                    : suggestions[0]
-                                                );
-                                              }
-                                            }
-                                          }}
-                                          className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                        />
-                                      </label>
-
-                                      {open && (
-                                        <div className="mt-1 flex max-h-32 flex-wrap gap-1 overflow-y-auto">
-                                          {suggestions.length ? (
-                                            suggestions.map((value) => (
-                                              <button
-                                                key={value}
-                                                type="button"
-                                                className={btnCompactAction}
-                                                onMouseDown={(event) =>
-                                                  event.preventDefault()
-                                                }
-                                                onClick={() =>
-                                                  selectInputIndex(
-                                                    submission,
-                                                    index,
-                                                    value
-                                                  )
-                                                }
-                                              >
-                                                {value}
-                                              </button>
-                                            ))
-                                          ) : (
-                                            <span className="text-[10px] text-zinc-500">
-                                              No unassigned index matches.
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
-                                    </>
-                                  );
-                                })()}
-                              </div>
+                                  className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                              </label>
 
                               <div className="flex items-end gap-1.5">
                                 <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
@@ -1865,7 +1648,7 @@ function WirePacketsPanel({
 
                                 <button
                                   type="button"
-                                  className={btnCoordinate}
+                                  className={btnCompactAction}
                                   disabled={!coordinateHex}
                                   title={
                                     coordinateHex
@@ -1913,10 +1696,6 @@ function WirePacketsPanel({
                         <button
                           type="button"
                           className={btnCompactAction}
-                          disabled={
-                            (signingKeysBySubmission[submission]?.length ||
-                              0) >= (inputCountBySubmission[submission] || 0)
-                          }
                           onClick={() => addSigningKey(submission)}
                         >
                           + Add input key
@@ -2552,7 +2331,6 @@ function NetworkCard(props) {
           }
           panelBusy={panelBusy}
           onLoadSubmissionTransaction={loadSubmissionTransaction}
-          onFetchPsbt={onSubmissionPsbt}
           onSignSubmission={handleSignSubmission}
           onNotify={onNotify}
         />
