@@ -106,7 +106,9 @@ const btn =
   "inline-flex min-h-[32px] items-center justify-center rounded-lg border px-3 py-1 text-xs font-medium transition-all duration-200 ease-out active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40";
 const btnNeutral = `${btn} border-zinc-200/90 bg-white text-zinc-800 shadow-2xs hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80`;
 const btnCompactAction =
-  "inline-flex min-h-[28px] items-center justify-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs transition-colors duration-200 ease-out hover:border-zinc-300 hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80";
+  "inline-flex min-h-[28px] items-center justify-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs transition-colors duration-200 ease-out hover:border-zinc-300 hover:bg-zinc-50 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80";
+const btnCoordinate =
+  "inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-emerald-300/90 bg-emerald-50/80 px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 transition-all duration-150 ease-out hover:border-emerald-400 hover:bg-emerald-100/90 active:scale-[0.98] active:bg-emerald-200/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:pointer-events-none disabled:opacity-40 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:border-emerald-700 dark:hover:bg-emerald-900/60 dark:active:bg-emerald-900/80 dark:focus-visible:ring-emerald-400/35";
 const btnSign =
   "inline-flex min-h-[28px] items-center justify-center rounded-md border border-emerald-200/70 bg-transparent px-2 py-0.5 text-[11px] font-medium text-zinc-800 transition-colors duration-200 ease-out hover:border-emerald-300 active:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/30 disabled:pointer-events-none disabled:opacity-40 dark:border-emerald-800/60 dark:bg-transparent dark:text-zinc-100 dark:hover:border-emerald-700/80 dark:active:border-emerald-600 dark:focus-visible:ring-emerald-500/25";
 const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white shadow-2xs hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200`;
@@ -1073,6 +1075,124 @@ function SubmissionInputsPanel({ items, loading, error }) {
   );
 }
 
+function InputIndexAutocomplete({
+  submission,
+  rowIndex,
+  value,
+  inputCount,
+  assignedIndexes,
+  onSelectIndex,
+  onError,
+}) {
+  const [query, setQuery] = useState(value === "" ? "" : String(value));
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setQuery(value === "" ? "" : String(value));
+  }, [value]);
+
+  const suggestions = useMemo(() => {
+    const trimmed = query.trim();
+    const list = [];
+    for (let idx = 0; idx < inputCount; idx++) {
+      if (assignedIndexes.has(idx) && Number(value) !== idx) continue;
+      if (trimmed === "" || String(idx).startsWith(trimmed)) {
+        list.push(idx);
+      }
+    }
+    return list;
+  }, [query, inputCount, assignedIndexes, value]);
+
+  function handleChange(nextText) {
+    setQuery(nextText);
+    setOpen(true);
+
+    const trimmed = nextText.trim();
+    if (trimmed === "") {
+      onSelectIndex("");
+      return;
+    }
+
+    if (!/^\d+$/.test(trimmed)) {
+      onError(`Input index must be between 0 and ${inputCount - 1}.`);
+      return;
+    }
+
+    const parsed = Number(trimmed);
+    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed >= inputCount) {
+      onError(
+        `Input index ${parsed} is out of range (valid: 0–${inputCount - 1}).`
+      );
+      return;
+    }
+
+    if (assignedIndexes.has(parsed) && Number(value) !== parsed) {
+      onError(`Input index ${parsed} is already assigned.`);
+      return;
+    }
+
+    onError("");
+    onSelectIndex(parsed);
+  }
+
+  return (
+    <div className="relative min-w-0">
+      <label className="block text-[11px] text-zinc-500">
+        Input index (0–{Math.max(0, inputCount - 1)})
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          spellCheck={false}
+          required
+          aria-autocomplete="list"
+          aria-expanded={open}
+          placeholder={`0–${Math.max(0, inputCount - 1)}`}
+          value={query}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            setTimeout(() => setOpen(false), 120);
+          }}
+          onChange={(event) => handleChange(event.target.value)}
+          className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none transition-colors focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+        />
+      </label>
+
+      {open && suggestions.length > 0 && (
+        <div
+          role="listbox"
+          aria-label={`Available input indexes for row ${rowIndex + 1}`}
+          className="absolute z-20 mt-1 max-h-40 w-full overflow-auto rounded-lg border border-zinc-200 bg-white py-1 shadow-md dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          {suggestions.map((candidate) => (
+            <button
+              key={`${submission}-row-${rowIndex}-idx-${candidate}`}
+              type="button"
+              role="option"
+              aria-selected={Number(value) === candidate}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                setQuery(String(candidate));
+                setOpen(false);
+                onError("");
+                onSelectIndex(candidate);
+              }}
+              className={`flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:bg-emerald-50 dark:hover:bg-emerald-950/50 ${
+                Number(value) === candidate
+                  ? "bg-emerald-50/70 font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "text-zinc-800 dark:text-zinc-100"
+              }`}
+            >
+              <span>Input #{candidate}</span>
+              <span className="text-[10px] text-zinc-500">available</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WirePacketsPanel({
   data,
   error,
@@ -1100,6 +1220,8 @@ function WirePacketsPanel({
   const [signingSubmission, setSigningSubmission] = useState(null);
   const [signingKeysBySubmission, setSigningKeysBySubmission] = useState({});
   const [signingFormError, setSigningFormError] = useState("");
+  const [signingOpenBusySubmission, setSigningOpenBusySubmission] =
+    useState(null);
 
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
@@ -1112,36 +1234,94 @@ function WirePacketsPanel({
     }
   })();
 
-  function openSigningForm(submission, inputs) {
-    setSigningFormError("");
-    const existing = signingKeysBySubmission[submission];
+  function getTransactionInputCount(submission) {
+    const txInputs = transactionBySubmission?.[submission]?.decoded?.inputs;
+    return Array.isArray(txInputs) ? txInputs.length : null;
+  }
 
-    if (existing?.length) {
-      setSigningSubmission(submission);
+  function findNextAvailableIndex(rows, inputCount) {
+    const used = new Set(
+      (rows || [])
+        .map((row) => Number(row.input_index))
+        .filter((idx) => Number.isSafeInteger(idx) && idx >= 0 && idx < inputCount)
+    );
+    for (let idx = 0; idx < inputCount; idx++) {
+      if (!used.has(idx)) return idx;
+    }
+    return null;
+  }
+
+  async function handleToggleSigning(submission) {
+    if (signingSubmission === submission) {
+      setSigningSubmission(null);
+      setSigningFormError("");
       return;
     }
 
-    const rows =
-      Array.isArray(inputs) && inputs.length
-        ? inputs.map((input) => ({
-            input_index: Number(input.input_index),
+    setSigningFormError("");
+    setSigningOpenBusySubmission(submission);
+
+    try {
+      let txRecord = transactionBySubmission?.[submission];
+      if (!Array.isArray(txRecord?.decoded?.inputs)) {
+        txRecord = await onLoadSubmissionTransaction(submission);
+      }
+
+      const txInputs = txRecord?.decoded?.inputs;
+      if (!Array.isArray(txInputs) || txInputs.length === 0) {
+        setSigningFormError(
+          `Unable to open signing form: transaction inputs for submission #${submission} are not available.`
+        );
+        return;
+      }
+
+      const inputCount = txInputs.length;
+      const existing = signingKeysBySubmission[submission];
+
+      if (existing?.length) {
+        const filtered = [];
+        const seen = new Set();
+        for (const row of existing) {
+          const idx = Number(row.input_index);
+          if (
+            Number.isSafeInteger(idx) &&
+            idx >= 0 &&
+            idx < inputCount &&
+            !seen.has(idx)
+          ) {
+            seen.add(idx);
+            filtered.push({ ...row, input_index: idx });
+          }
+        }
+        if (filtered.length) {
+          setSigningKeysBySubmission((prev) => ({
+            ...prev,
+            [submission]: filtered,
+          }));
+          setSigningSubmission(submission);
+          return;
+        }
+      }
+
+      setSigningKeysBySubmission((prev) => ({
+        ...prev,
+        [submission]: [
+          {
+            input_index: 0,
             private_key: "",
             sighash_type: "",
-          }))
-        : [
-            {
-              input_index: 0,
-              private_key: "",
-              sighash_type: "",
-            },
-          ];
-
-    setSigningKeysBySubmission((prev) => ({
-      ...prev,
-      [submission]: rows,
-    }));
-
-    setSigningSubmission(submission);
+          },
+        ],
+      }));
+      setSigningSubmission(submission);
+    } catch (e) {
+      setSigningFormError(
+        e?.message ||
+          `Failed to load transaction inputs for submission #${submission}.`
+      );
+    } finally {
+      setSigningOpenBusySubmission(null);
+    }
   }
 
   function updateSigningKey(submission, index, field, value) {
@@ -1167,14 +1347,25 @@ function WirePacketsPanel({
   }
 
   function addSigningKey(submission) {
+    const inputCount = getTransactionInputCount(submission);
+    if (inputCount == null || inputCount <= 0) {
+      setSigningFormError(
+        "Transaction input count is unavailable. Reload the transaction first."
+      );
+      return;
+    }
+
     setSigningFormError("");
     setSigningKeysBySubmission((prev) => {
       const keys = prev[submission] || [];
-      const nextIndex =
-        keys.reduce(
-          (max, key) => Math.max(max, Number(key.input_index) || 0),
-          -1
-        ) + 1;
+      if (keys.length >= inputCount) {
+        return prev;
+      }
+
+      const nextIndex = findNextAvailableIndex(keys, inputCount);
+      if (nextIndex == null) {
+        return prev;
+      }
 
       return {
         ...prev,
@@ -1201,19 +1392,42 @@ function WirePacketsPanel({
   }
 
   async function submitSigningRequest(submission) {
+    const inputCount = getTransactionInputCount(submission);
+    if (inputCount == null || inputCount <= 0) {
+      throw new Error(
+        `Transaction input count is unavailable for submission #${submission}.`
+      );
+    }
+
     const rows = signingKeysBySubmission[submission] || [];
 
     if (!rows.length) {
       throw new Error("At least one input signing key is required.");
     }
 
+    if (rows.length > inputCount) {
+      throw new Error(
+        `Too many signing keys (${rows.length}) for transaction with ${inputCount} input(s).`
+      );
+    }
+
     const indexes = new Set();
 
     const keys = rows.map((row) => {
+      if (row.input_index === "" || row.input_index == null) {
+        throw new Error("Every input must have a valid input index.");
+      }
+
       const inputIndex = Number(row.input_index);
 
-      if (!Number.isSafeInteger(inputIndex) || inputIndex < 0) {
-        throw new Error("Every input must have a valid input index.");
+      if (
+        !Number.isSafeInteger(inputIndex) ||
+        inputIndex < 0 ||
+        inputIndex >= inputCount
+      ) {
+        throw new Error(
+          `Invalid input index ${row.input_index} (expected 0–${inputCount - 1}).`
+        );
       }
 
       if (indexes.has(inputIndex)) {
@@ -1420,6 +1634,24 @@ function WirePacketsPanel({
               signedTransactionOpenBySubmission?.[submission]
             );
 
+            const txInputCount = getTransactionInputCount(submission);
+            const submissionRows = signingKeysBySubmission[submission] || [];
+            const assignedIndexes = new Set(
+              submissionRows
+                .map((row) => Number(row.input_index))
+                .filter(
+                  (idx) =>
+                    Number.isSafeInteger(idx) &&
+                    idx >= 0 &&
+                    (txInputCount == null || idx < txInputCount)
+                )
+            );
+            const canAddKey =
+              txInputCount != null &&
+              txInputCount > 0 &&
+              submissionRows.length < txInputCount &&
+              findNextAvailableIndex(submissionRows, txInputCount) !== null;
+
             return (
               <div
                 key={`submission-${submission}-${index}`}
@@ -1498,21 +1730,19 @@ function WirePacketsPanel({
                         <button
                           type="button"
                           className={btnSign}
-                          disabled={Boolean(panelBusy)}
-                          onClick={() => {
-                            if (signingSubmission === submission) {
-                              setSigningSubmission(null);
-                              setSigningFormError("");
-                            } else {
-                              openSigningForm(submission, subInputs);
-                            }
-                          }}
+                          disabled={
+                            Boolean(panelBusy) ||
+                            signingOpenBusySubmission === submission
+                          }
+                          onClick={() => void handleToggleSigning(submission)}
                         >
                           {panelBusy === `signing:${submission}`
                             ? "Signing…"
-                            : signingSubmission === submission
-                              ? "Close signing"
-                              : "Sign"}
+                            : signingOpenBusySubmission === submission
+                              ? "Loading tx…"
+                              : signingSubmission === submission
+                                ? "Close signing"
+                                : "Sign"}
                         </button>
 
                         <button
@@ -1544,6 +1774,14 @@ function WirePacketsPanel({
                       </div>
                     )}
 
+                    {signingSubmission !== submission &&
+                      signingFormError &&
+                      signingOpenBusySubmission == null && (
+                        <p role="alert" className={`mt-1.5 ${errText}`}>
+                          {signingFormError}
+                        </p>
+                      )}
+
                     {signingSubmission === submission && (
                       <form
                         className="mt-2 space-y-2 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2.5 dark:border-emerald-900/60 dark:bg-emerald-950/20"
@@ -1570,122 +1808,117 @@ function WirePacketsPanel({
                               Transaction signing · #{submission}
                             </div>
                             <p className="text-[10px] text-zinc-500">
-                              Provide one private key for each transaction input.
+                              Provide one private key for each transaction input
+                              (0–{Math.max(0, (txInputCount ?? 1) - 1)}).
                             </p>
                           </div>
 
                           <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-                            {signingKeysBySubmission[submission]?.length || 0}{" "}
-                            keys
+                            {submissionRows.length} / {txInputCount ?? 0} keys
                           </span>
                         </div>
 
-                        {(signingKeysBySubmission[submission] || []).map(
-                          (key, index) => (
-                            <div
-                              key={`${submission}-signing-key-${index}`}
-                              className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-semibold">
-                                  Input signing key #{index + 1}
-                                </span>
+                        {submissionRows.map((key, index) => (
+                          <div
+                            key={`${submission}-signing-key-${index}`}
+                            className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold">
+                                Input signing key #{index + 1}
+                              </span>
 
-                                <button
-                                  type="button"
-                                  className={btnCompactAction}
-                                  onClick={() =>
-                                    removeSigningKey(submission, index)
-                                  }
-                                >
-                                  Remove
-                                </button>
-                              </div>
-
-                              <label className="block text-[11px] text-zinc-500">
-                                Input index
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  required
-                                  value={key.input_index}
-                                  onChange={(event) =>
-                                    updateSigningKey(
-                                      submission,
-                                      index,
-                                      "input_index",
-                                      event.target.value
-                                    )
-                                  }
-                                  className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                />
-                              </label>
-
-                              <div className="flex items-end gap-1.5">
-                                <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
-                                  Private key · 32 bytes hexadecimal
-                                  <input
-                                    type="password"
-                                    autoComplete="off"
-                                    spellCheck={false}
-                                    required
-                                    maxLength={64}
-                                    minLength={64}
-                                    placeholder="64 hexadecimal characters"
-                                    value={key.private_key}
-                                    onChange={(event) =>
-                                      updateSigningKey(
-                                        submission,
-                                        index,
-                                        "private_key",
-                                        event.target.value
-                                      )
-                                    }
-                                    className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                  />
-                                </label>
-
-                                <button
-                                  type="button"
-                                  className={btnCompactAction}
-                                  disabled={!coordinateHex}
-                                  title={
-                                    coordinateHex
-                                      ? "Use event.qtm.coordinate ([u8;32])"
-                                      : "No event.qtm.coordinate available"
-                                  }
-                                  onClick={() =>
-                                    applyEventCoordinate(submission, index)
-                                  }
-                                >
-                                  coordinate
-                                </button>
-                              </div>
-
-                              <label className="block text-[11px] text-zinc-500">
-                                Sighash type · optional
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="4294967295"
-                                  step="1"
-                                  placeholder="Default"
-                                  value={key.sighash_type}
-                                  onChange={(event) =>
-                                    updateSigningKey(
-                                      submission,
-                                      index,
-                                      "sighash_type",
-                                      event.target.value
-                                    )
-                                  }
-                                  className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                />
-                              </label>
+                              <button
+                                type="button"
+                                className={btnCompactAction}
+                                onClick={() =>
+                                  removeSigningKey(submission, index)
+                                }
+                              >
+                                Remove
+                              </button>
                             </div>
-                          )
-                        )}
+
+                            <InputIndexAutocomplete
+                              submission={submission}
+                              rowIndex={index}
+                              value={key.input_index}
+                              inputCount={txInputCount ?? 0}
+                              assignedIndexes={assignedIndexes}
+                              onSelectIndex={(nextIdx) =>
+                                updateSigningKey(
+                                  submission,
+                                  index,
+                                  "input_index",
+                                  nextIdx
+                                )
+                              }
+                              onError={setSigningFormError}
+                            />
+
+                            <div className="flex items-end gap-1.5">
+                              <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
+                                Private key · 32 bytes hexadecimal
+                                <input
+                                  type="password"
+                                  autoComplete="off"
+                                  spellCheck={false}
+                                  required
+                                  maxLength={64}
+                                  minLength={64}
+                                  placeholder="64 hexadecimal characters"
+                                  value={key.private_key}
+                                  onChange={(event) =>
+                                    updateSigningKey(
+                                      submission,
+                                      index,
+                                      "private_key",
+                                      event.target.value
+                                    )
+                                  }
+                                  className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                              </label>
+
+                              <button
+                                type="button"
+                                className={btnCoordinate}
+                                disabled={!coordinateHex}
+                                title={
+                                  coordinateHex
+                                    ? "Use event.qtm.coordinate ([u8;32])"
+                                    : "No event.qtm.coordinate available"
+                                }
+                                onClick={() =>
+                                  applyEventCoordinate(submission, index)
+                                }
+                              >
+                                coordinate
+                              </button>
+                            </div>
+
+                            <label className="block text-[11px] text-zinc-500">
+                              Sighash type · optional
+                              <input
+                                type="number"
+                                min="0"
+                                max="4294967295"
+                                step="1"
+                                placeholder="Default"
+                                value={key.sighash_type}
+                                onChange={(event) =>
+                                  updateSigningKey(
+                                    submission,
+                                    index,
+                                    "sighash_type",
+                                    event.target.value
+                                  )
+                                }
+                                className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                              />
+                            </label>
+                          </div>
+                        ))}
 
                         {signingFormError && (
                           <p role="alert" className={errText}>
@@ -1696,6 +1929,7 @@ function WirePacketsPanel({
                         <button
                           type="button"
                           className={btnCompactAction}
+                          disabled={!canAddKey}
                           onClick={() => addSigningKey(submission)}
                         >
                           + Add input key
@@ -1957,7 +2191,9 @@ function NetworkCard(props) {
 
   const loadSubmissionTransaction = useCallback(
     async (submission) => {
-      if (!Number.isSafeInteger(submission) || submission < 0) return;
+      if (!Number.isSafeInteger(submission) || submission < 0) {
+        throw new Error("Invalid submission identifier.");
+      }
 
       setTransactionLoadingBySubmission((prev) => ({
         ...prev,
@@ -1995,22 +2231,28 @@ function NetworkCard(props) {
           }
         }
 
+        const record = {
+          ...transaction,
+          decoded,
+          inputs,
+          prevoutScripts,
+        };
+
         setTransactionBySubmission((prev) => ({
           ...prev,
-          [submission]: {
-            ...transaction,
-            decoded,
-            inputs,
-            prevoutScripts,
-          },
+          [submission]: record,
         }));
+
+        return record;
       } catch (e) {
+        const message =
+          e?.message ||
+          `Failed to load persisted transaction for submission #${submission}.`;
         setTransactionErrorBySubmission((prev) => ({
           ...prev,
-          [submission]:
-            e?.message ||
-            `Failed to load persisted transaction for submission #${submission}.`,
+          [submission]: message,
         }));
+        throw new Error(message);
       } finally {
         setTransactionLoadingBySubmission((prev) => ({
           ...prev,
