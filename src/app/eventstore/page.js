@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 const API_BASE = (
   process.env.NEXT_PUBLIC_QTM_API_BASE ||
   "https://qtm-api.onrender.com"
 ).replace(/\/+$/, "");
-
 
 const serializeObservationFlow = (flow, delta) => {
   if (flow == null || flow === "") {
@@ -87,9 +87,9 @@ const ROUTES = {
   ],
 
   signing: ({ name, activation, network, submission, flow, delta }) => [
-  "POST",
-  `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
-],
+    "POST",
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
+  ],
 
   networkBoard: ({ name, activation, network }) => [
     "GET",
@@ -103,22 +103,22 @@ const ROUTES = {
 };
 
 const btn =
-  "inline-flex min-h-[34px] items-center justify-center rounded-xl border px-3.5 py-1.5 text-xs font-medium transition-all duration-200 ease-out active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex min-h-[32px] items-center justify-center rounded-lg border px-3 py-1 text-xs font-medium transition-all duration-200 ease-out active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40";
 const btnNeutral = `${btn} border-zinc-200/90 bg-white text-zinc-800 shadow-2xs hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80`;
 const btnCompactAction =
-  "inline-flex min-h-[30px] items-center justify-center rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-800 shadow-2xs transition-colors duration-200 ease-out hover:border-zinc-300 hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80";
+  "inline-flex min-h-[28px] items-center justify-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-800 shadow-2xs transition-colors duration-200 ease-out hover:border-zinc-300 hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/40 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/80";
 const btnSign =
-  "inline-flex min-h-[30px] items-center justify-center rounded-lg border border-emerald-200/70 bg-transparent px-2.5 py-1 text-[11px] font-medium text-zinc-800 transition-colors duration-200 ease-out hover:border-emerald-300 active:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/30 disabled:pointer-events-none disabled:opacity-40 dark:border-emerald-800/60 dark:bg-transparent dark:text-zinc-100 dark:hover:border-emerald-700/80 dark:active:border-emerald-600 dark:focus-visible:ring-emerald-500/25";
+  "inline-flex min-h-[28px] items-center justify-center rounded-md border border-emerald-200/70 bg-transparent px-2 py-0.5 text-[11px] font-medium text-zinc-800 transition-colors duration-200 ease-out hover:border-emerald-300 active:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/30 disabled:pointer-events-none disabled:opacity-40 dark:border-emerald-800/60 dark:bg-transparent dark:text-zinc-100 dark:hover:border-emerald-700/80 dark:active:border-emerald-600 dark:focus-visible:ring-emerald-500/25";
 const btnPrimary = `${btn} border-zinc-900 bg-zinc-900 text-white shadow-2xs hover:bg-zinc-800 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200`;
 const btnSuccess = `${btn} border-emerald-200/90 bg-emerald-50/90 text-emerald-700 hover:border-emerald-300 hover:bg-emerald-100/80 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-950/90`;
 const btnError = `${btn} border-rose-200/90 bg-rose-50/90 text-rose-700 hover:border-rose-300 hover:bg-rose-100/80 dark:border-rose-900/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-950/90`;
 
 const card =
-  "w-full min-w-0 overflow-hidden rounded-2xl border border-zinc-200/90 bg-white/95 p-3 shadow-2xs transition-colors duration-200 dark:border-zinc-800/90 dark:bg-zinc-900/90 sm:p-4";
+  "w-full min-w-0 overflow-hidden rounded-xl border border-zinc-200/90 bg-white/95 p-2.5 shadow-2xs transition-colors duration-200 dark:border-zinc-800/90 dark:bg-zinc-900/90 sm:p-3";
 const subCard =
-  "w-full min-w-0 overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-2.5 transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950/60 sm:p-3";
+  "w-full min-w-0 overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-2 transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950/60 sm:p-2.5";
 const metricBox =
-  "min-w-0 overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-2.5 py-2 transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950/70";
+  "min-w-0 overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-50/90 px-2 py-1.5 transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950/70";
 
 const errText = "text-xs font-medium text-rose-600 dark:text-rose-300";
 const okText = "text-xs font-medium text-emerald-600 dark:text-emerald-300";
@@ -361,7 +361,8 @@ function PersistedObjectInspector({ item, onNotify }) {
 async function req([method, path], body, signal) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers:
+      body !== undefined ? { "Content-Type": "application/json" } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
     cache: "no-store",
@@ -427,6 +428,48 @@ function hexToBytes(hex) {
   return Uint8Array.from(
     hex.match(/.{2}/g)?.map((byte) => parseInt(byte, 16)) || []
   );
+}
+
+function privateKeyHexToBytes(raw) {
+  const normalized = String(raw || "")
+    .trim()
+    .replace(/^0x/i, "");
+
+  if (!/^[0-9a-fA-F]{64}$/.test(normalized)) {
+    throw new Error(
+      "Private key must be exactly 64 hexadecimal characters (32 bytes)."
+    );
+  }
+
+  return Array.from(hexToBytes(normalized));
+}
+
+function coordinateToHex32(coordinate) {
+  if (Array.isArray(coordinate)) {
+    if (coordinate.length !== 32) {
+      throw new Error("Event coordinate byte array must have 32 bytes.");
+    }
+    return bytesToHex(
+      Uint8Array.from(coordinate.map((byte) => Number(byte) & 0xff))
+    );
+  }
+
+  if (coordinate instanceof Uint8Array) {
+    if (coordinate.length !== 32) {
+      throw new Error("Event coordinate bytes must have 32 bytes.");
+    }
+    return bytesToHex(coordinate);
+  }
+
+  if (typeof coordinate === "string") {
+    const normalized = coordinate.trim().replace(/^0x/i, "");
+    if (!/^[0-9a-fA-F]{64}$/.test(normalized)) {
+      throw new Error("Event coordinate hex must be 64 characters.");
+    }
+    return normalized.toLowerCase();
+  }
+
+  throw new Error("Event coordinate is unavailable on the active event.");
 }
 
 function bytesToHex(bytes) {
@@ -560,147 +603,6 @@ function decodeBitcoinTransaction(hex) {
   };
 }
 
-function ripemd160(input) {
-  const R1 = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-    7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8,
-    3, 10, 14, 4, 9, 15, 8, 1, 2, 7, 0, 6, 13, 11, 5, 12,
-    1, 9, 11, 10, 0, 8, 12, 4, 13, 3, 7, 15, 14, 5, 6, 2,
-    4, 0, 5, 9, 7, 12, 2, 10, 14, 1, 3, 8, 11, 6, 15, 13,
-  ];
-  const R2 = [
-    5, 14, 7, 0, 9, 2, 11, 4, 13, 6, 15, 8, 1, 10, 3, 12,
-    6, 11, 3, 7, 0, 13, 5, 10, 14, 15, 8, 12, 4, 9, 1, 2,
-    15, 5, 1, 3, 7, 14, 6, 9, 11, 8, 12, 2, 10, 0, 4, 13,
-    8, 6, 4, 1, 3, 11, 15, 0, 5, 12, 2, 13, 9, 7, 10, 14,
-    12, 15, 10, 4, 1, 5, 8, 7, 6, 2, 13, 14, 0, 3, 9, 11,
-  ];
-  const S1 = [
-    11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8,
-    7, 6, 8, 13, 11, 9, 7, 15, 7, 12, 15, 9, 11, 7, 13, 12,
-    11, 13, 6, 7, 14, 9, 13, 15, 14, 8, 13, 6, 5, 12, 7, 5,
-    11, 12, 14, 15, 14, 15, 9, 8, 9, 14, 5, 6, 8, 6, 5, 12,
-    9, 15, 5, 11, 6, 8, 13, 12, 5, 12, 13, 14, 11, 8, 5, 6,
-  ];
-  const S2 = [
-    8, 9, 9, 11, 13, 15, 15, 5, 7, 7, 8, 11, 14, 14, 12, 6,
-    9, 13, 15, 7, 12, 8, 9, 11, 7, 7, 12, 7, 6, 15, 13, 11,
-    9, 7, 15, 11, 8, 6, 6, 14, 12, 13, 5, 14, 13, 13, 7, 5,
-    15, 5, 8, 11, 14, 14, 6, 14, 6, 9, 12, 9, 12, 5, 15, 8,
-    8, 5, 12, 9, 12, 5, 14, 6, 8, 13, 6, 5, 15, 13, 11, 11,
-  ];
-  const K1 = [0, 0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xa953fd4e];
-  const K2 = [0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9, 0];
-
-  const rol = (value, shift) => (value << shift) | (value >>> (32 - shift));
-
-  function f(round, x, y, z) {
-    switch (round) {
-      case 0:
-        return x ^ y ^ z;
-      case 1:
-        return (x & y) | (~x & z);
-      case 2:
-        return (x | ~y) ^ z;
-      case 3:
-        return (x & z) | (y & ~z);
-      default:
-        return x ^ (y | ~z);
-    }
-  }
-
-  const bitLength = BigInt(input.length) * 8n;
-  const paddedLength = Math.ceil((input.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLength);
-  padded.set(input);
-  padded[input.length] = 0x80;
-
-  for (let i = 0; i < 8; i++) {
-    padded[paddedLength - 8 + i] = Number((bitLength >> BigInt(i * 8)) & 0xffn);
-  }
-
-  let h0 = 0x67452301;
-  let h1 = 0xefcdab89;
-  let h2 = 0x98badcfe;
-  let h3 = 0x10325476;
-  let h4 = 0xc3d2e1f0;
-
-  for (let offset = 0; offset < padded.length; offset += 64) {
-    const words = new Int32Array(16);
-    for (let i = 0; i < 16; i++) {
-      const p = offset + i * 4;
-      words[i] =
-        padded[p] |
-        (padded[p + 1] << 8) |
-        (padded[p + 2] << 16) |
-        (padded[p + 3] << 24);
-    }
-
-    let a = h0,
-      b = h1,
-      c = h2,
-      d = h3,
-      e = h4;
-    let aa = h0,
-      bb = h1,
-      cc = h2,
-      dd = h3,
-      ee = h4;
-
-    for (let j = 0; j < 80; j++) {
-      const round = Math.floor(j / 16);
-      let t =
-        (rol((a + f(round, b, c, d) + words[R1[j]] + K1[round]) | 0, S1[j]) +
-          e) |
-        0;
-      a = e;
-      e = d;
-      d = rol(c, 10);
-      c = b;
-      b = t;
-
-      t =
-        (rol(
-          (aa + f(4 - round, bb, cc, dd) + words[R2[j]] + K2[round]) | 0,
-          S2[j]
-        ) +
-          ee) |
-        0;
-      aa = ee;
-      ee = dd;
-      dd = rol(cc, 10);
-      cc = bb;
-      bb = t;
-    }
-
-    const t = (h1 + c + dd) | 0;
-    h1 = (h2 + d + ee) | 0;
-    h2 = (h3 + e + aa) | 0;
-    h3 = (h4 + a + bb) | 0;
-    h4 = (h0 + b + cc) | 0;
-    h0 = t;
-  }
-
-  return [h0, h1, h2, h3, h4]
-    .map((word) =>
-      [
-        word & 0xff,
-        (word >>> 8) & 0xff,
-        (word >>> 16) & 0xff,
-        (word >>> 24) & 0xff,
-      ]
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("")
-    )
-    .join("");
-}
-
-async function hash160Hex(publicKeyHex) {
-  const publicKey = hexToBytes(publicKeyHex);
-  const sha256 = await crypto.subtle.digest("SHA-256", publicKey);
-  return ripemd160(new Uint8Array(sha256));
-}
-
 function JsonPanel({ title, value, error, openByDefault = false }) {
   const [copied, setCopied] = useState(false);
 
@@ -722,8 +624,8 @@ function JsonPanel({ title, value, error, openByDefault = false }) {
   }
 
   return (
-    <details open={openByDefault} className={`mt-2 min-w-0 ${subCard}`}>
-      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+    <details open={openByDefault} className={`mt-1.5 min-w-0 ${subCard}`}>
+      <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
           {title}
         </span>
@@ -732,8 +634,8 @@ function JsonPanel({ title, value, error, openByDefault = false }) {
         </span>
       </summary>
 
-      <div className="mt-2 min-w-0 border-t border-zinc-200/70 pt-2 dark:border-zinc-800/80">
-        <div className="mb-1.5 flex justify-end">
+      <div className="mt-1.5 min-w-0 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
+        <div className="mb-1 flex justify-end">
           {!error && (
             <button type="button" onClick={copy} className={btnCompactAction}>
               {copied ? "Copied" : "Copy"}
@@ -772,8 +674,8 @@ function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
       : null;
 
   return (
-    <details open className={`mt-2 min-w-0 ${subCard}`}>
-      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+    <details open className={`mt-1.5 min-w-0 ${subCard}`}>
+      <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate text-xs font-semibold text-zinc-800 dark:text-zinc-100">
           Persisted PSBT
         </span>
@@ -784,7 +686,7 @@ function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
         )}
       </summary>
 
-      <div className="mt-2 min-w-0 space-y-2 border-t border-zinc-200/70 pt-2 dark:border-zinc-800/80">
+      <div className="mt-1.5 min-w-0 space-y-1.5 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
         {loading ? (
           <p className="animate-pulse text-xs text-zinc-500">Loading PSBT…</p>
         ) : error ? (
@@ -820,7 +722,7 @@ function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
               <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
                 PSBT serialized hex
               </summary>
-              <pre className="mt-1.5 max-h-[55dvh] max-w-full overflow-auto overscroll-contain whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+              <pre className="mt-1 max-h-[55dvh] max-w-full overflow-auto overscroll-contain whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
                 {data.hex}
               </pre>
             </details>
@@ -831,12 +733,7 @@ function SubmissionPsbtPanel({ data, inputs, packets, loading, error }) {
   );
 }
 
-function SubmissionTransactionPanel({
-  submission,
-  data,
-  loading,
-  error,
-}) {
+function SubmissionTransactionPanel({ submission, data, loading, error }) {
   const decoded = data?.decoded;
   const inputs = Array.isArray(decoded?.inputs) ? decoded.inputs : [];
   const outputs = Array.isArray(decoded?.outputs) ? decoded.outputs : [];
@@ -844,8 +741,8 @@ function SubmissionTransactionPanel({
   if (!loading && !error && !data) return null;
 
   return (
-    <details open className={`mt-2 min-w-0 ${subCard}`}>
-      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+    <details open className={`mt-1.5 min-w-0 ${subCard}`}>
+      <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate text-xs font-semibold text-emerald-700 dark:text-emerald-300">
           Authoritative signed transaction · #{submission}
         </span>
@@ -856,7 +753,7 @@ function SubmissionTransactionPanel({
         )}
       </summary>
 
-      <div className="mt-2 min-w-0 space-y-2 border-t border-zinc-200/70 pt-2 dark:border-zinc-800/80">
+      <div className="mt-1.5 min-w-0 space-y-1.5 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
         {loading ? (
           <p className="animate-pulse text-xs text-zinc-500">
             Loading signed transaction #{submission}…
@@ -867,7 +764,7 @@ function SubmissionTransactionPanel({
           </p>
         ) : decoded ? (
           <>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
               {[
                 ["Inputs", inputs.length],
                 ["Outputs", outputs.length],
@@ -889,7 +786,7 @@ function SubmissionTransactionPanel({
                 Signed inputs and witness ({inputs.length})
               </summary>
 
-              <div className="mt-2 space-y-2">
+              <div className="mt-1.5 space-y-1.5">
                 {inputs.map((input, index) => {
                   const witness = Array.isArray(input.witness)
                     ? input.witness
@@ -898,7 +795,7 @@ function SubmissionTransactionPanel({
                   return (
                     <div
                       key={`signed-${submission}-input-${index}`}
-                      className="min-w-0 space-y-1.5 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-2 dark:border-zinc-800/80 dark:bg-zinc-950/60"
+                      className="min-w-0 space-y-1 rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-2 dark:border-zinc-800/80 dark:bg-zinc-950/60"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-semibold">
@@ -943,7 +840,7 @@ function SubmissionTransactionPanel({
                           Actual serialized witness ({witness.length})
                         </summary>
 
-                        <div className="mt-2 space-y-1.5">
+                        <div className="mt-1.5 space-y-1">
                           {witness.length ? (
                             witness.map((item, witnessIndex) => (
                               <div
@@ -976,7 +873,7 @@ function SubmissionTransactionPanel({
                 Signed outputs ({outputs.length})
               </summary>
 
-              <div className="mt-2 overflow-x-auto rounded-lg border border-zinc-200/80 dark:border-zinc-800">
+              <div className="mt-1.5 overflow-x-auto rounded-lg border border-zinc-200/80 dark:border-zinc-800">
                 <table className="w-full min-w-[520px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-zinc-200 bg-zinc-50/70 text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/60">
@@ -1016,7 +913,7 @@ function SubmissionTransactionPanel({
                 <summary className="cursor-pointer select-none text-[11px] font-medium text-zinc-500">
                   Raw signed transaction hex
                 </summary>
-                <pre className="mt-1.5 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
+                <pre className="mt-1 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
                   {data.hex}
                 </pre>
               </details>
@@ -1059,8 +956,8 @@ function SubmissionInputsPanel({ items, loading, error }) {
   const list = Array.isArray(items) ? items : [];
 
   return (
-    <details open className={`mt-2 min-w-0 ${subCard}`}>
-      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+    <details open className={`mt-1.5 min-w-0 ${subCard}`}>
+      <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate text-xs font-semibold text-zinc-700 dark:text-zinc-200">
           Persisted inputs
         </span>
@@ -1085,7 +982,7 @@ function SubmissionInputsPanel({ items, loading, error }) {
         </div>
       </summary>
 
-      <div className="mt-2 min-w-0 border-t border-zinc-200/70 pt-2 dark:border-zinc-800/80">
+      <div className="mt-1.5 min-w-0 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
         {error ? (
           <p className={`whitespace-pre-wrap break-words ${errText}`}>{error}</p>
         ) : loading ? (
@@ -1180,6 +1077,8 @@ function WirePacketsPanel({
   data,
   error,
   maxEvents,
+  observationFlow,
+  activeEvent,
   inputsBySubmission,
   inputsLoadingBySubmission,
   inputsErrorBySubmission,
@@ -1196,9 +1095,167 @@ function WirePacketsPanel({
   panelBusy,
   onLoadSubmissionTransaction,
   onSignSubmission,
+  onNotify,
 }) {
+  const [signingSubmission, setSigningSubmission] = useState(null);
+  const [signingKeysBySubmission, setSigningKeysBySubmission] = useState({});
+  const [signingFormError, setSigningFormError] = useState("");
+
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
+
+  const coordinateHex = (() => {
+    try {
+      return coordinateToHex32(activeEvent?.qtm?.coordinate);
+    } catch {
+      return "";
+    }
+  })();
+
+  function openSigningForm(submission, inputs) {
+    setSigningFormError("");
+    const existing = signingKeysBySubmission[submission];
+
+    if (existing?.length) {
+      setSigningSubmission(submission);
+      return;
+    }
+
+    const rows =
+      Array.isArray(inputs) && inputs.length
+        ? inputs.map((input) => ({
+            input_index: Number(input.input_index),
+            private_key: "",
+            sighash_type: "",
+          }))
+        : [
+            {
+              input_index: 0,
+              private_key: "",
+              sighash_type: "",
+            },
+          ];
+
+    setSigningKeysBySubmission((prev) => ({
+      ...prev,
+      [submission]: rows,
+    }));
+
+    setSigningSubmission(submission);
+  }
+
+  function updateSigningKey(submission, index, field, value) {
+    setSigningFormError("");
+    setSigningKeysBySubmission((prev) => ({
+      ...prev,
+      [submission]: (prev[submission] || []).map((key, position) =>
+        position === index ? { ...key, [field]: value } : key
+      ),
+    }));
+  }
+
+  function applyEventCoordinate(submission, index) {
+    try {
+      const hex = coordinateToHex32(activeEvent?.qtm?.coordinate);
+      updateSigningKey(submission, index, "private_key", hex);
+      onNotify?.("Applied event.qtm.coordinate as 32-byte key.");
+    } catch (e) {
+      setSigningFormError(
+        e?.message || "Event coordinate is unavailable for signing."
+      );
+    }
+  }
+
+  function addSigningKey(submission) {
+    setSigningFormError("");
+    setSigningKeysBySubmission((prev) => {
+      const keys = prev[submission] || [];
+      const nextIndex =
+        keys.reduce(
+          (max, key) => Math.max(max, Number(key.input_index) || 0),
+          -1
+        ) + 1;
+
+      return {
+        ...prev,
+        [submission]: [
+          ...keys,
+          {
+            input_index: nextIndex,
+            private_key: "",
+            sighash_type: "",
+          },
+        ],
+      };
+    });
+  }
+
+  function removeSigningKey(submission, index) {
+    setSigningFormError("");
+    setSigningKeysBySubmission((prev) => ({
+      ...prev,
+      [submission]: (prev[submission] || []).filter(
+        (_, position) => position !== index
+      ),
+    }));
+  }
+
+  async function submitSigningRequest(submission) {
+    const rows = signingKeysBySubmission[submission] || [];
+
+    if (!rows.length) {
+      throw new Error("At least one input signing key is required.");
+    }
+
+    const indexes = new Set();
+
+    const keys = rows.map((row) => {
+      const inputIndex = Number(row.input_index);
+
+      if (!Number.isSafeInteger(inputIndex) || inputIndex < 0) {
+        throw new Error("Every input must have a valid input index.");
+      }
+
+      if (indexes.has(inputIndex)) {
+        throw new Error(`Duplicate input index: ${inputIndex}.`);
+      }
+
+      indexes.add(inputIndex);
+
+      const key = {
+        input_index: inputIndex,
+        private_key: privateKeyHexToBytes(row.private_key),
+        sighash_type: null,
+      };
+
+      if (row.sighash_type !== "") {
+        const sighash = Number(row.sighash_type);
+
+        if (
+          !Number.isSafeInteger(sighash) ||
+          sighash < 0 ||
+          sighash > 0xffffffff
+        ) {
+          throw new Error(`Invalid sighash type for input ${inputIndex}.`);
+        }
+
+        key.sighash_type = sighash;
+      }
+
+      return key;
+    });
+
+    const success = await onSignSubmission(
+      submission,
+      { keys },
+      observationFlow
+    );
+
+    if (success) {
+      setSigningFormError("");
+      setSigningSubmission(null);
+    }
+  }
 
   const entries = Array.isArray(data?.submissions) ? data.submissions : [];
   const budgetMax = parseMaxEvents(data?.budget ?? { max_events: maxEvents });
@@ -1207,15 +1264,9 @@ function WirePacketsPanel({
     const unit = Number(entry?.unit ?? index);
     const submission = Number(entry?.submission ?? unit);
     const structural =
-      unit === 0 &&
-      entry?.submission == null &&
-      entry?.persisted !== true;
+      unit === 0 && entry?.submission == null && entry?.persisted !== true;
 
-    return (
-      !structural &&
-      Number.isSafeInteger(submission) &&
-      submission >= 0
-    );
+    return !structural && Number.isSafeInteger(submission) && submission >= 0;
   });
 
   const unitCount =
@@ -1251,10 +1302,7 @@ function WirePacketsPanel({
   const bytes =
     typeof data?.bytes === "number"
       ? data.bytes
-      : entries.reduce(
-          (sum, entry) => sum + (Number(entry?.bytes) || 0),
-          0
-        );
+      : entries.reduce((sum, entry) => sum + (Number(entry?.bytes) || 0), 0);
 
   const packetCount =
     typeof data?.packet_count === "number"
@@ -1268,8 +1316,8 @@ function WirePacketsPanel({
         );
 
   return (
-    <div className={`mt-2 min-w-0 space-y-2 ${subCard}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={`mt-1.5 min-w-0 space-y-1.5 ${subCard}`}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
           Submissions · Budget 0–{budgetMax}
         </span>
@@ -1296,7 +1344,7 @@ function WirePacketsPanel({
         </div>
       </div>
 
-      <div className="min-w-0 rounded-xl border border-zinc-200/90 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="min-w-0 rounded-lg border border-zinc-200/90 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">Budget coverage</span>
           <span className="text-[11px] tabular-nums text-zinc-500">
@@ -1304,14 +1352,14 @@ function WirePacketsPanel({
           </span>
         </div>
 
-        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-950">
+        <div className="mt-1 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-950">
           <div
             className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
             style={{ width: `${percent}%` }}
           />
         </div>
 
-        <div className="mt-2 grid gap-1 text-xs text-zinc-500 sm:grid-cols-2">
+        <div className="mt-1.5 grid gap-1 text-xs text-zinc-500 sm:grid-cols-2">
           <p className="break-all">
             Persisted:{" "}
             <span className="font-mono text-zinc-700 dark:text-zinc-300">
@@ -1332,7 +1380,7 @@ function WirePacketsPanel({
           No submissions returned for this response.
         </p>
       ) : (
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 space-y-1.5">
           {entries.map((entry, index) => {
             const packets = Array.isArray(entry?.packets)
               ? entry.packets
@@ -1346,8 +1394,7 @@ function WirePacketsPanel({
               entry?.submission == null &&
               entry?.persisted !== true;
 
-            const persisted =
-              !structural && entry?.persisted === true;
+            const persisted = !structural && entry?.persisted === true;
 
             const hasSubmissionId =
               Number.isSafeInteger(submission) && submission >= 0;
@@ -1356,18 +1403,13 @@ function WirePacketsPanel({
             const subInputsLoading = Boolean(
               inputsLoadingBySubmission?.[submission]
             );
-            const subInputsError =
-              inputsErrorBySubmission?.[submission] || "";
+            const subInputsError = inputsErrorBySubmission?.[submission] || "";
 
             const subPsbt = psbtBySubmission?.[submission];
-            const subPsbtLoading = Boolean(
-              psbtLoadingBySubmission?.[submission]
-            );
-            const subPsbtError =
-              psbtErrorBySubmission?.[submission] || "";
+            const subPsbtLoading = Boolean(psbtLoadingBySubmission?.[submission]);
+            const subPsbtError = psbtErrorBySubmission?.[submission] || "";
 
-            const subTransaction =
-              transactionBySubmission?.[submission];
+            const subTransaction = transactionBySubmission?.[submission];
             const subTransactionLoading = Boolean(
               transactionLoadingBySubmission?.[submission]
             );
@@ -1381,7 +1423,7 @@ function WirePacketsPanel({
             return (
               <div
                 key={`submission-${submission}-${index}`}
-                className="min-w-0 rounded-xl border border-zinc-200/90 bg-white p-2.5 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-3"
+                className="min-w-0 rounded-lg border border-zinc-200/90 bg-white p-2 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -1420,28 +1462,28 @@ function WirePacketsPanel({
                 </div>
 
                 {structural ? (
-                  <p className="mt-2 text-xs text-zinc-500">
+                  <p className="mt-1.5 text-xs text-zinc-500">
                     Structural unit; no submission file.
                   </p>
                 ) : !persisted ? (
-                  <p className="mt-2 text-xs text-zinc-500">
+                  <p className="mt-1.5 text-xs text-zinc-500">
                     No persisted file for submission #{submission}.
                   </p>
                 ) : (
                   <>
                     {packets.length > 0 && (
-                      <details className="mt-2 min-w-0 rounded-lg border border-zinc-200/80 bg-zinc-50/50 p-2 dark:border-zinc-800 dark:bg-zinc-950/50">
+                      <details className="mt-1.5 min-w-0 rounded-lg border border-zinc-200/80 bg-zinc-50/50 p-2 dark:border-zinc-800 dark:bg-zinc-950/50">
                         <summary className="cursor-pointer select-none text-[11px] font-medium">
                           Packet details ({packets.length})
                         </summary>
-                        <pre className="mt-2 max-h-[45dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/80 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
+                        <pre className="mt-1.5 max-h-[45dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/80 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
                           {JSON.stringify(packets, null, 2)}
                         </pre>
                       </details>
                     )}
 
                     {hasSubmissionId && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-zinc-200/70 pt-2 dark:border-zinc-800/80">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
                         <button
                           type="button"
                           className={btnCompactAction}
@@ -1457,11 +1499,20 @@ function WirePacketsPanel({
                           type="button"
                           className={btnSign}
                           disabled={Boolean(panelBusy)}
-                          onClick={() => onSignSubmission(submission)}
+                          onClick={() => {
+                            if (signingSubmission === submission) {
+                              setSigningSubmission(null);
+                              setSigningFormError("");
+                            } else {
+                              openSigningForm(submission, subInputs);
+                            }
+                          }}
                         >
                           {panelBusy === `signing:${submission}`
                             ? "Signing…"
-                            : "Sign"}
+                            : signingSubmission === submission
+                              ? "Close signing"
+                              : "Sign"}
                         </button>
 
                         <button
@@ -1491,6 +1542,181 @@ function WirePacketsPanel({
                           📁🟢
                         </button>
                       </div>
+                    )}
+
+                    {signingSubmission === submission && (
+                      <form
+                        className="mt-2 space-y-2 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2.5 dark:border-emerald-900/60 dark:bg-emerald-950/20"
+                        onSubmit={async (event) => {
+                          event.preventDefault();
+
+                          try {
+                            await submitSigningRequest(submission);
+                          } catch (e) {
+                            setSigningSubmission(submission);
+                            setSigningFormError(
+                              e?.message || "Invalid signing request."
+                            );
+                            console.error(
+                              "Transaction signing request failed:",
+                              e
+                            );
+                          }
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold">
+                              Transaction signing · #{submission}
+                            </div>
+                            <p className="text-[10px] text-zinc-500">
+                              Provide one private key for each transaction input.
+                            </p>
+                          </div>
+
+                          <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+                            {signingKeysBySubmission[submission]?.length || 0}{" "}
+                            keys
+                          </span>
+                        </div>
+
+                        {(signingKeysBySubmission[submission] || []).map(
+                          (key, index) => (
+                            <div
+                              key={`${submission}-signing-key-${index}`}
+                              className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold">
+                                  Input signing key #{index + 1}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  className={btnCompactAction}
+                                  onClick={() =>
+                                    removeSigningKey(submission, index)
+                                  }
+                                >
+                                  Remove
+                                </button>
+                              </div>
+
+                              <label className="block text-[11px] text-zinc-500">
+                                Input index
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  required
+                                  value={key.input_index}
+                                  onChange={(event) =>
+                                    updateSigningKey(
+                                      submission,
+                                      index,
+                                      "input_index",
+                                      event.target.value
+                                    )
+                                  }
+                                  className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                              </label>
+
+                              <div className="flex items-end gap-1.5">
+                                <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
+                                  Private key · 32 bytes hexadecimal
+                                  <input
+                                    type="password"
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    required
+                                    maxLength={64}
+                                    minLength={64}
+                                    placeholder="64 hexadecimal characters"
+                                    value={key.private_key}
+                                    onChange={(event) =>
+                                      updateSigningKey(
+                                        submission,
+                                        index,
+                                        "private_key",
+                                        event.target.value
+                                      )
+                                    }
+                                    className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                  />
+                                </label>
+
+                                <button
+                                  type="button"
+                                  className={btnCompactAction}
+                                  disabled={!coordinateHex}
+                                  title={
+                                    coordinateHex
+                                      ? "Use event.qtm.coordinate ([u8;32])"
+                                      : "No event.qtm.coordinate available"
+                                  }
+                                  onClick={() =>
+                                    applyEventCoordinate(submission, index)
+                                  }
+                                >
+                                  coordinate
+                                </button>
+                              </div>
+
+                              <label className="block text-[11px] text-zinc-500">
+                                Sighash type · optional
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="4294967295"
+                                  step="1"
+                                  placeholder="Default"
+                                  value={key.sighash_type}
+                                  onChange={(event) =>
+                                    updateSigningKey(
+                                      submission,
+                                      index,
+                                      "sighash_type",
+                                      event.target.value
+                                    )
+                                  }
+                                  className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                />
+                              </label>
+                            </div>
+                          )
+                        )}
+
+                        {signingFormError && (
+                          <p role="alert" className={errText}>
+                            {signingFormError}
+                          </p>
+                        )}
+
+                        <button
+                          type="button"
+                          className={btnCompactAction}
+                          onClick={() => addSigningKey(submission)}
+                        >
+                          + Add input key
+                        </button>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200/60 pt-2 dark:border-emerald-900/50">
+                          <span className="text-[10px] text-zinc-500">
+                            Keys are submitted in one transaction-level request.
+                          </span>
+
+                          <button
+                            type="submit"
+                            className={btnSuccess}
+                            disabled={Boolean(panelBusy)}
+                          >
+                            {panelBusy === `signing:${submission}`
+                              ? "Signing…"
+                              : "Submit signing request"}
+                          </button>
+                        </div>
+                      </form>
                     )}
 
                     {signedOpen && (
@@ -1527,7 +1753,7 @@ function WirePacketsPanel({
         <summary className="cursor-pointer select-none">
           Raw aggregate response
         </summary>
-        <pre className="mt-1.5 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
+        <pre className="mt-1 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
           {JSON.stringify(data, null, 2)}
         </pre>
       </details>
@@ -1537,7 +1763,7 @@ function WirePacketsPanel({
 
 function EventMetrics({ event }) {
   return (
-    <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-3 sm:gap-2">
+    <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
       {[
         ["Dimension", event?.dimension],
         ["Retained Mass", event?.retained_mass],
@@ -1600,9 +1826,9 @@ function NetworkCard(props) {
     useState({});
   const [transactionErrorBySubmission, setTransactionErrorBySubmission] =
     useState({});
-    
+
   const [signedTransactionOpenBySubmission, setSignedTransactionOpenBySubmission] =
-  useState({});
+    useState({});
 
   const [signingData, setSigningData] = useState(null);
   const [signingError, setSigningError] = useState("");
@@ -1615,20 +1841,23 @@ function NetworkCard(props) {
     setValue(null);
     setError("");
     try {
-      setValue(await fn());
+      const value = await fn();
+      setValue(value);
+      return value;
     } catch (e) {
       setError(e?.message || `Failed to load ${label}.`);
+      throw e;
     } finally {
       setPanelBusy("");
     }
   }
 
   const handleStopMiner = useCallback(async () => {
-  setLogData(null);
-  setLogError("");
-  setLogOpen(false);
-  await onStop(observationFlow);
-}, [onStop, observationFlow]);
+    setLogData(null);
+    setLogError("");
+    setLogOpen(false);
+    await onStop(observationFlow);
+  }, [onStop, observationFlow]);
 
   async function loadSubmissionInputs(submissionIds) {
     if (!Array.isArray(submissionIds) || !submissionIds.length) return;
@@ -1675,171 +1904,133 @@ function NetworkCard(props) {
   }
 
   async function loadSubmissionPsbt(submission, packets) {
-  if (!Number.isSafeInteger(submission) || submission < 0) return;
+    if (!Number.isSafeInteger(submission) || submission < 0) return;
 
-  setPsbtLoadingBySubmission((prev) => ({
-    ...prev,
-    [submission]: true,
-  }));
-
-  setPsbtErrorBySubmission((prev) => ({
-    ...prev,
-    [submission]: "",
-  }));
-
-  try {
-    const [psbt, inputResponse] = await Promise.all([
-      onSubmissionPsbt(submission),
-      onSubmissionInputs(submission),
-    ]);
-
-    const inputs = Array.isArray(inputResponse)
-      ? inputResponse
-      : Array.isArray(inputResponse?.inputs)
-        ? inputResponse.inputs
-        : [];
-
-    setInputsBySubmission((prev) => ({
-      ...prev,
-      [submission]: inputs,
-    }));
-
-    setPsbtBySubmission((prev) => ({
-      ...prev,
-      [submission]: {
-        ...psbt,
-        inputs,
-        packets: Array.isArray(packets) ? packets : [],
-      },
-    }));
-  } catch (e) {
-    setPsbtErrorBySubmission((prev) => ({
-      ...prev,
-      [submission]:
-        e?.message || `Failed to load PSBT for submission #${submission}.`,
-    }));
-  } finally {
     setPsbtLoadingBySubmission((prev) => ({
-      ...prev,
-      [submission]: false,
-    }));
-  }
-}
-
-async function loadSubmissionTransaction(submission) {
-  if (!Number.isSafeInteger(submission) || submission < 0) return;
-
-  setTransactionLoadingBySubmission((prev) => ({
-    ...prev,
-    [submission]: true,
-  }));
-
-  setTransactionErrorBySubmission((prev) => ({
-    ...prev,
-    [submission]: "",
-  }));
-
-  setTransactionBySubmission((prev) => {
-    const next = { ...prev };
-    delete next[submission];
-    return next;
-  });
-
-  try {
-    const transaction = await onSubmissionTransaction(submission);
-    const decoded = decodeBitcoinTransaction(transaction.hex);
-
-    setTransactionBySubmission((prev) => ({
-      ...prev,
-      [submission]: {
-        ...transaction,
-        decoded,
-      },
-    }));
-  } catch (e) {
-    setTransactionErrorBySubmission((prev) => ({
-      ...prev,
-      [submission]:
-        e?.message ||
-        `Failed to load signed transaction for submission #${submission}.`,
-    }));
-  } finally {
-    setTransactionLoadingBySubmission((prev) => ({
-      ...prev,
-      [submission]: false,
-    }));
-  }
-}
-
-  async function loadSubmissionTransaction(submission) {
-    if (!Number.isSafeInteger(submission) || submission <= 0) return;
-
-    setTransactionLoadingBySubmission((prev) => ({
       ...prev,
       [submission]: true,
     }));
-    setTransactionErrorBySubmission((prev) => ({
+
+    setPsbtErrorBySubmission((prev) => ({
       ...prev,
       [submission]: "",
     }));
-    setTransactionBySubmission((prev) => {
-      const next = { ...prev };
-      delete next[submission];
-      return next;
-    });
 
     try {
-      const [transaction, inputResponse] = await Promise.all([
-        onSubmissionTransaction(submission),
+      const [psbt, inputResponse] = await Promise.all([
+        onSubmissionPsbt(submission),
         onSubmissionInputs(submission),
       ]);
+
       const inputs = Array.isArray(inputResponse)
         ? inputResponse
         : Array.isArray(inputResponse?.inputs)
           ? inputResponse.inputs
           : [];
-      const decoded = decodeBitcoinTransaction(transaction.hex);
-      const prevoutScripts = {};
 
-      for (const entry of packetData?.submissions || []) {
-        for (const packet of entry?.packets || []) {
-          if (packet?.txid && packet?.vout != null && packet?.script_pubkey) {
-            const key = `${String(packet.txid).toLowerCase()}:${Number(packet.vout)}`;
-            prevoutScripts[key] = packet.script_pubkey;
-          }
-        }
-      }
+      setInputsBySubmission((prev) => ({
+        ...prev,
+        [submission]: inputs,
+      }));
 
-      setTransactionBySubmission((prev) => ({
+      setPsbtBySubmission((prev) => ({
         ...prev,
         [submission]: {
-          ...transaction,
-          decoded,
+          ...psbt,
           inputs,
-          prevoutScripts,
+          packets: Array.isArray(packets) ? packets : [],
         },
       }));
     } catch (e) {
-      setTransactionErrorBySubmission((prev) => ({
+      setPsbtErrorBySubmission((prev) => ({
         ...prev,
         [submission]:
-          e?.message ||
-          `Failed to load persisted transaction for submission #${submission}.`,
+          e?.message || `Failed to load PSBT for submission #${submission}.`,
       }));
     } finally {
-      setTransactionLoadingBySubmission((prev) => ({
+      setPsbtLoadingBySubmission((prev) => ({
         ...prev,
         [submission]: false,
       }));
     }
   }
 
+  const loadSubmissionTransaction = useCallback(
+    async (submission) => {
+      if (!Number.isSafeInteger(submission) || submission < 0) return;
+
+      setTransactionLoadingBySubmission((prev) => ({
+        ...prev,
+        [submission]: true,
+      }));
+      setTransactionErrorBySubmission((prev) => ({
+        ...prev,
+        [submission]: "",
+      }));
+      setTransactionBySubmission((prev) => {
+        const next = { ...prev };
+        delete next[submission];
+        return next;
+      });
+
+      try {
+        const [transaction, inputResponse] = await Promise.all([
+          onSubmissionTransaction(submission),
+          onSubmissionInputs(submission),
+        ]);
+        const inputs = Array.isArray(inputResponse)
+          ? inputResponse
+          : Array.isArray(inputResponse?.inputs)
+            ? inputResponse.inputs
+            : [];
+        const decoded = decodeBitcoinTransaction(transaction.hex);
+        const prevoutScripts = {};
+
+        for (const entry of packetData?.submissions || []) {
+          for (const packet of entry?.packets || []) {
+            if (packet?.txid && packet?.vout != null && packet?.script_pubkey) {
+              const key = `${String(packet.txid).toLowerCase()}:${Number(packet.vout)}`;
+              prevoutScripts[key] = packet.script_pubkey;
+            }
+          }
+        }
+
+        setTransactionBySubmission((prev) => ({
+          ...prev,
+          [submission]: {
+            ...transaction,
+            decoded,
+            inputs,
+            prevoutScripts,
+          },
+        }));
+      } catch (e) {
+        setTransactionErrorBySubmission((prev) => ({
+          ...prev,
+          [submission]:
+            e?.message ||
+            `Failed to load persisted transaction for submission #${submission}.`,
+        }));
+      } finally {
+        setTransactionLoadingBySubmission((prev) => ({
+          ...prev,
+          [submission]: false,
+        }));
+      }
+    },
+    [onSubmissionInputs, onSubmissionTransaction, packetData?.submissions]
+  );
+
   const handleSignSubmission = useCallback(
-  async (submission) => {
-    await runPanel(
-      `signing:${submission}`,
-      async () => {
-        const result = await onSigning(submission);
+    async (submission, request, flow) => {
+      setPanelBusy(`signing:${submission}`);
+      setSigningData(null);
+      setSigningError("");
+
+      try {
+        const result = await onSigning(submission, request, flow);
+
+        setSigningData(result);
 
         setSignedTransactionOpenBySubmission((prev) => ({
           ...prev,
@@ -1848,15 +2039,16 @@ async function loadSubmissionTransaction(submission) {
 
         await loadSubmissionTransaction(submission);
 
-        return result;
-      },
-      setSigningData,
-      setSigningError,
-      "signing"
-    );
-  },
-  [onSigning, loadSubmissionTransaction]
-);
+        return true;
+      } catch (e) {
+        setSigningError(e?.message || "Transaction signing failed.");
+        return false;
+      } finally {
+        setPanelBusy("");
+      }
+    },
+    [onSigning, loadSubmissionTransaction]
+  );
 
   const running = Boolean(minerStatus?.running);
   const maxEvents = parseMaxEvents(budget);
@@ -1889,7 +2081,7 @@ async function loadSubmissionTransaction(submission) {
         </span>
       </div>
 
-      <div className={`mt-2.5 ${subCard}`}>
+      <div className={`mt-2 ${subCard}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">Event budget</span>
           <span
@@ -1902,7 +2094,7 @@ async function loadSubmissionTransaction(submission) {
             {budget?.configured ? `Persisted (1–${maxEvents})` : "Default (1–1)"}
           </span>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
           {[
             ["min_events", "Min events", 0],
             ["max_events", "Max events", 1],
@@ -1916,15 +2108,13 @@ async function loadSubmissionTransaction(submission) {
                 inputMode="numeric"
                 value={budget?.[field] ?? "1"}
                 onChange={(e) => onBudgetChange(network, field, e.target.value)}
-                className="mt-1 min-h-[36px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-white px-2.5 py-1.5 text-xs tabular-nums text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-600"
+                className="mt-1 min-h-[34px] w-full min-w-0 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1 text-xs tabular-nums text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-600"
               />
             </label>
           ))}
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-zinc-500">
-            Target: 1–{maxEvents}
-          </span>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-zinc-500">Target: 1–{maxEvents}</span>
           <button
             type="button"
             className={btnPrimary}
@@ -1937,7 +2127,7 @@ async function loadSubmissionTransaction(submission) {
         {budgetMessage && (
           <p
             role="status"
-            className={`mt-2 ${
+            className={`mt-1.5 ${
               budgetMessage.type === "success" ? okText : errText
             }`}
           >
@@ -1946,7 +2136,7 @@ async function loadSubmissionTransaction(submission) {
         )}
       </div>
 
-      <div className={`mt-2 ${subCard}`}>
+      <div className={`mt-1.5 ${subCard}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold">BitMiner</span>
           {minerStatus?.pid != null && (
@@ -1956,20 +2146,20 @@ async function loadSubmissionTransaction(submission) {
           )}
         </div>
 
-        <label className="mt-2 block min-w-0 text-[11px] font-medium text-zinc-500">
+        <label className="mt-1.5 block min-w-0 text-[11px] font-medium text-zinc-500">
           Observation flow
           <select
             value={observationFlow}
             disabled={minerBusy || running}
             onChange={(e) => setObservationFlow(e.target.value)}
-            className="mt-1 min-h-[38px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-white px-2.5 py-2 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-600"
+            className="mt-1 min-h-[36px] w-full min-w-0 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-600"
           >
             <option value="receive">Receive</option>
             <option value="change">Change</option>
           </select>
         </label>
 
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           <button
             type="button"
             className={btnSuccess}
@@ -2001,7 +2191,7 @@ async function loadSubmissionTransaction(submission) {
         {minerMessage && (
           <p
             role="status"
-            className={`mt-2 ${
+            className={`mt-1.5 ${
               /fail|error|unable|invalid/i.test(minerMessage)
                 ? errText
                 : okText
@@ -2012,13 +2202,13 @@ async function loadSubmissionTransaction(submission) {
         )}
 
         {minerStatus?.error && !running && (
-          <p className={`mt-1.5 whitespace-pre-wrap break-words ${errText}`}>
+          <p className={`mt-1 whitespace-pre-wrap break-words ${errText}`}>
             {minerStatus.error}
           </p>
         )}
 
         {minerStatus && (
-          <div className="mt-2 min-w-0 space-y-0.5 text-[10px] text-zinc-500">
+          <div className="mt-1.5 min-w-0 space-y-0.5 text-[10px] text-zinc-500">
             <div>
               State: {running ? "running" : "stopped"} · Activation:{" "}
               {minerStatus.activation ?? activeClip?.activation}
@@ -2030,7 +2220,7 @@ async function loadSubmissionTransaction(submission) {
         )}
       </div>
 
-      <div className={`mt-2 ${subCard}`}>
+      <div className={`mt-1.5 ${subCard}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold">Observation & payloads</span>
           {panelBusy && (
@@ -2039,64 +2229,76 @@ async function loadSubmissionTransaction(submission) {
             </span>
           )}
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-  <button
-    type="button"
-    className={btnNeutral}
-    disabled={!!panelBusy}
-    onClick={async () => {
-      setLogOpen(true);
-      await runPanel(
-        "log",
-        () => onLog(observationFlow),
-        setLogData,
-        setLogError,
-        "log"
-      );
-    }}
-  >
-    Logs
-  </button>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            className={btnNeutral}
+            disabled={!!panelBusy}
+            onClick={async () => {
+              setLogOpen(true);
+              try {
+                await runPanel(
+                  "log",
+                  () => onLog(observationFlow),
+                  setLogData,
+                  setLogError,
+                  "log"
+                );
+              } catch {
+                // Error already captured in logError.
+              }
+            }}
+          >
+            Logs
+          </button>
 
-  <button
-    type="button"
-    className={btnNeutral}
-    disabled={!!panelBusy}
-    onClick={() =>
-      runPanel(
-        "packets",
-        async () => {
-          setInputsBySubmission({});
-          setInputsLoadingBySubmission({});
-          setInputsErrorBySubmission({});
-          return onPackets();
-        },
-        setPacketData,
-        setPacketError,
-        "WirePackets"
-      )
-    }
-  >
-    WirePackets
-  </button>
+          <button
+            type="button"
+            className={btnNeutral}
+            disabled={!!panelBusy}
+            onClick={async () => {
+              try {
+                await runPanel(
+                  "packets",
+                  async () => {
+                    setInputsBySubmission({});
+                    setInputsLoadingBySubmission({});
+                    setInputsErrorBySubmission({});
+                    return onPackets();
+                  },
+                  setPacketData,
+                  setPacketError,
+                  "WirePackets"
+                );
+              } catch {
+                // Error already captured in packetError.
+              }
+            }}
+          >
+            WirePackets
+          </button>
 
-  <button
-    type="button"
-    className={btnNeutral}
-    disabled={!!panelBusy}
-    onClick={() =>
-      runPanel(
-        "board",
-        onNetworkBoard,
-        setBoardData,
-        setBoardError,
-        "network board"
-      )
-    }
-  >
-    Payload board
-  </button>
-</div>
+          <button
+            type="button"
+            className={btnNeutral}
+            disabled={!!panelBusy}
+            onClick={async () => {
+              try {
+                await runPanel(
+                  "board",
+                  onNetworkBoard,
+                  setBoardData,
+                  setBoardError,
+                  "network board"
+                );
+              } catch {
+                // Error already captured in boardError.
+              }
+            }}
+          >
+            Payload board
+          </button>
+        </div>
 
         {logOpen && (
           <JsonPanel
@@ -2107,26 +2309,31 @@ async function loadSubmissionTransaction(submission) {
           />
         )}
         <WirePacketsPanel
-  data={packetData}
-  error={packetError}
-  maxEvents={maxEvents}
-  inputsBySubmission={inputsBySubmission}
-  inputsLoadingBySubmission={inputsLoadingBySubmission}
-  inputsErrorBySubmission={inputsErrorBySubmission}
-  onLoadSubmissionInputs={loadSubmissionInputs}
-  psbtBySubmission={psbtBySubmission}
-  psbtLoadingBySubmission={psbtLoadingBySubmission}
-  psbtErrorBySubmission={psbtErrorBySubmission}
-  onLoadSubmissionPsbt={loadSubmissionPsbt}
-  transactionBySubmission={transactionBySubmission}
-  transactionLoadingBySubmission={transactionLoadingBySubmission}
-  transactionErrorBySubmission={transactionErrorBySubmission}
-  signedTransactionOpenBySubmission={signedTransactionOpenBySubmission}
-  setSignedTransactionOpenBySubmission={setSignedTransactionOpenBySubmission}
-  panelBusy={panelBusy}
-  onLoadSubmissionTransaction={loadSubmissionTransaction}
-  onSignSubmission={handleSignSubmission}
-/>
+          data={packetData}
+          error={packetError}
+          maxEvents={maxEvents}
+          observationFlow={observationFlow}
+          activeEvent={activeEvent}
+          inputsBySubmission={inputsBySubmission}
+          inputsLoadingBySubmission={inputsLoadingBySubmission}
+          inputsErrorBySubmission={inputsErrorBySubmission}
+          onLoadSubmissionInputs={loadSubmissionInputs}
+          psbtBySubmission={psbtBySubmission}
+          psbtLoadingBySubmission={psbtLoadingBySubmission}
+          psbtErrorBySubmission={psbtErrorBySubmission}
+          onLoadSubmissionPsbt={loadSubmissionPsbt}
+          transactionBySubmission={transactionBySubmission}
+          transactionLoadingBySubmission={transactionLoadingBySubmission}
+          transactionErrorBySubmission={transactionErrorBySubmission}
+          signedTransactionOpenBySubmission={signedTransactionOpenBySubmission}
+          setSignedTransactionOpenBySubmission={
+            setSignedTransactionOpenBySubmission
+          }
+          panelBusy={panelBusy}
+          onLoadSubmissionTransaction={loadSubmissionTransaction}
+          onSignSubmission={handleSignSubmission}
+          onNotify={onNotify}
+        />
         <JsonPanel
           title="Signing data"
           value={signingData}
@@ -2227,27 +2434,27 @@ export default function Home() {
     return () => ctrl.abort();
   }, []);
 
-const refreshStatus = useCallback(
-  async (name, activation, network, flow, delta) => {
-    const key = `${name}:${activation}:${network}`;
+  const refreshStatus = useCallback(
+    async (name, activation, network, flow, delta) => {
+      const key = `${name}:${activation}:${network}`;
 
-    try {
-      const status = await req(
-        ROUTES.miner({ name, activation, network, flow, delta })
-      );
+      try {
+        const status = await req(
+          ROUTES.miner({ name, activation, network, flow, delta })
+        );
 
-      setMinerStatuses((prev) => ({ ...prev, [key]: status }));
-      return status;
-    } catch (e) {
-      setMinerStatuses((prev) => ({
-        ...prev,
-        [key]: { running: false, error: e.message },
-      }));
-      throw e;
-    }
-  },
-  []
-);
+        setMinerStatuses((prev) => ({ ...prev, [key]: status }));
+        return status;
+      } catch (e) {
+        setMinerStatuses((prev) => ({
+          ...prev,
+          [key]: { running: false, error: e.message },
+        }));
+        throw e;
+      }
+    },
+    []
+  );
 
   const loadBudgetsIndependently = useCallback(
     async (substrateName, activation, networks, requestId) => {
@@ -2387,16 +2594,16 @@ const refreshStatus = useCallback(
         );
 
         void Promise.allSettled(
-  validated.networks.map((network) =>
-    refreshStatus(
-      validated.substrate,
-      validated.activation,
-      network,
-      "receive",
-      validated.event?.delta
-    )
-  )
-);
+          validated.networks.map((network) =>
+            refreshStatus(
+              validated.substrate,
+              validated.activation,
+              network,
+              "receive",
+              validated.event?.delta
+            )
+          )
+        );
       } catch (e) {
         if (
           ctrl.signal.aborted ||
@@ -2482,10 +2689,7 @@ const refreshStatus = useCallback(
         setError("Invalid activation identifier selected.");
         return;
       }
-      if (
-        activations.length > 0 &&
-        !activations.includes(normalized)
-      ) {
+      if (activations.length > 0 && !activations.includes(normalized)) {
         setError(
           `Activation ${normalized} is not available for substrate ${substrateName}.`
         );
@@ -2561,92 +2765,13 @@ const refreshStatus = useCallback(
     [activeClip, budgets]
   );
 
-const minerAction = useCallback(
-  async (network, action, flow) => {
-    if (!activeClip) return;
+  const minerAction = useCallback(
+    async (network, action, flow) => {
+      if (!activeClip) return;
 
-    const name = activeClip.substrate;
-    const activation = activeClip.activation;
-    const key = `${name}:${activation}:${network}`;
-    const delta = activeEvent?.delta;
-
-    if (
-      flow == null ||
-      flow === "" ||
-      (flow === "change" && (delta == null || delta === ""))
-    ) {
-      setMinerMessages((prev) => ({
-        ...prev,
-        [key]: "Unable to resolve the selected observation flow.",
-      }));
-      return;
-    }
-
-    setMinerBusy((prev) => ({ ...prev, [key]: true }));
-
-    try {
-      await req(
-        action === "start"
-          ? ROUTES.minerStart({ name, activation, network })
-          : ROUTES.minerStop({
-              name,
-              activation,
-              network,
-              flow,
-              delta,
-            }),
-        action === "start" ? { flow } : undefined
-      );
-
-      if (action === "stop") {
-        setMinerMessages((prev) => ({
-          ...prev,
-          [key]: "Stopped",
-        }));
-
-        setMinerStatuses((prev) => ({
-          ...prev,
-          [key]: {
-            ...(prev[key] || {}),
-            running: false,
-            error: undefined,
-          },
-        }));
-      } else {
-        setMinerMessages((prev) => ({
-          ...prev,
-          [key]: "Started",
-        }));
-
-        await refreshStatus(name, activation, network, flow, delta);
-      }
-    } catch (e) {
-      setMinerMessages((prev) => ({
-        ...prev,
-        [key]: e.message || `${action} failed.`,
-      }));
-    } finally {
-      setMinerBusy((prev) => ({
-        ...prev,
-        [key]: false,
-      }));
-    }
-  },
-  [activeClip, activeEvent, refreshStatus]
-);
-
-
-const fetchPanel = useCallback(
-  async (network, kind, extra, flow) => {
-    if (!activeClip) return null;
-
-    const args = {
-      name: activeClip.substrate,
-      activation: activeClip.activation,
-      network,
-    };
-
-    if (kind === "log") {
+      const name = activeClip.substrate;
+      const activation = activeClip.activation;
+      const key = `${name}:${activation}:${network}`;
       const delta = activeEvent?.delta;
 
       if (
@@ -2654,39 +2779,124 @@ const fetchPanel = useCallback(
         flow === "" ||
         (flow === "change" && (delta == null || delta === ""))
       ) {
-        throw new Error("Unable to resolve the selected observation flow.");
+        setMinerMessages((prev) => ({
+          ...prev,
+          [key]: "Unable to resolve the selected observation flow.",
+        }));
+        return;
       }
 
-      return req(ROUTES.log({ ...args, flow, delta }));
-    }
+      setMinerBusy((prev) => ({ ...prev, [key]: true }));
 
-    if (kind === "packets") return req(ROUTES.wirepackets(args));
+      try {
+        await req(
+          action === "start"
+            ? ROUTES.minerStart({ name, activation, network })
+            : ROUTES.minerStop({
+                name,
+                activation,
+                network,
+                flow,
+                delta,
+              }),
+          action === "start" ? { flow } : undefined
+        );
 
-    if (kind === "inputs") {
-      return req(ROUTES.submissionInputs({ ...args, submission: extra }));
-    }
+        if (action === "stop") {
+          setMinerMessages((prev) => ({
+            ...prev,
+            [key]: "Stopped",
+          }));
 
-    if (kind === "psbt") {
-      return reqBytes(ROUTES.submissionPsbt({ ...args, submission: extra }));
-    }
+          setMinerStatuses((prev) => ({
+            ...prev,
+            [key]: {
+              ...(prev[key] || {}),
+              running: false,
+              error: undefined,
+            },
+          }));
+        } else {
+          setMinerMessages((prev) => ({
+            ...prev,
+            [key]: "Started",
+          }));
 
-    if (kind === "transaction") {
-      return reqBytes(
-        ROUTES.submissionTransaction({ ...args, submission: extra })
-      );
-    }
+          await refreshStatus(name, activation, network, flow, delta);
+        }
+      } catch (e) {
+        setMinerMessages((prev) => ({
+          ...prev,
+          [key]: e.message || `${action} failed.`,
+        }));
+      } finally {
+        setMinerBusy((prev) => ({
+          ...prev,
+          [key]: false,
+        }));
+      }
+    },
+    [activeClip, activeEvent, refreshStatus]
+  );
 
-    if (kind === "signing") {
-      return req(ROUTES.signing({ ...args, submission: extra }));
-    }
+  const fetchPanel = useCallback(
+    async (network, kind, extra, flow, requestBody) => {
+      if (!activeClip) return null;
 
-    if (kind === "board") return req(ROUTES.networkBoard(args));
+      const args = {
+        name: activeClip.substrate,
+        activation: activeClip.activation,
+        network,
+      };
 
-    return null;
-  },
-  [activeClip, activeEvent]
-);
+      if (kind === "log") {
+        const delta = activeEvent?.delta;
 
+        if (
+          flow == null ||
+          flow === "" ||
+          (flow === "change" && (delta == null || delta === ""))
+        ) {
+          throw new Error("Unable to resolve the selected observation flow.");
+        }
+
+        return req(ROUTES.log({ ...args, flow, delta }));
+      }
+
+      if (kind === "packets") return req(ROUTES.wirepackets(args));
+
+      if (kind === "inputs") {
+        return req(ROUTES.submissionInputs({ ...args, submission: extra }));
+      }
+
+      if (kind === "psbt") {
+        return reqBytes(ROUTES.submissionPsbt({ ...args, submission: extra }));
+      }
+
+      if (kind === "transaction") {
+        return reqBytes(
+          ROUTES.submissionTransaction({ ...args, submission: extra })
+        );
+      }
+
+      if (kind === "signing") {
+        return req(
+          ROUTES.signing({
+            ...args,
+            submission: extra,
+            flow,
+            delta: activeEvent?.delta,
+          }),
+          requestBody
+        );
+      }
+
+      if (kind === "board") return req(ROUTES.networkBoard(args));
+
+      return null;
+    },
+    [activeClip, activeEvent]
+  );
 
   const loadActivationBoard = useCallback(async () => {
     if (!activeClip) return;
@@ -2710,12 +2920,15 @@ const fetchPanel = useCallback(
   }, [activeClip]);
 
   const currentSelectorSubstrate =
-    selectedSubstrate?.name || selectedSubstrateName || activeClip?.substrate || "";
+    selectedSubstrate?.name ||
+    selectedSubstrateName ||
+    activeClip?.substrate ||
+    "";
 
   return (
-    <main className="min-h-dvh w-full min-w-0 overflow-x-clip bg-zinc-50 px-2 py-3 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-4 sm:py-5">
-      <div className="mx-auto flex w-full min-w-0 max-w-[1920px] flex-col gap-3 sm:gap-4">
-        <header className="flex min-w-0 flex-wrap items-end justify-between gap-2">
+    <main className="min-h-dvh w-full min-w-0 overflow-x-clip bg-zinc-50 px-1 py-1.5 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 sm:px-1.5 sm:py-2">
+      <div className="mx-auto flex w-full min-w-0 max-w-[1920px] flex-col gap-1.5 sm:gap-2">
+        <header className="flex min-w-0 flex-wrap items-end justify-between gap-2 px-0.5">
           <div className="min-w-0">
             <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">
               Event Store
@@ -2725,7 +2938,7 @@ const fetchPanel = useCallback(
             </p>
           </div>
           {activeClip && (
-            <div className="max-w-full truncate rounded-xl border border-zinc-200/90 bg-white px-3 py-1.5 text-xs shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="max-w-full truncate rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1 text-xs shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
               <span className="font-mono">{activeClip.substrate}</span>
               <span className="mx-1.5 text-zinc-400">/</span>
               <span className="font-medium tabular-nums">
@@ -2739,21 +2952,21 @@ const fetchPanel = useCallback(
           <div
             role="status"
             aria-live="polite"
-            className="w-full min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+            className="w-full min-w-0 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
           >
             {notice}
           </div>
         )}
 
         <section className={card}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
               Substrate
               <select
                 value={currentSelectorSubstrate}
                 disabled={loadingSubstrates}
                 onChange={(e) => selectSubstrate(e.target.value)}
-                className="min-h-[38px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-zinc-50/80 px-3 py-2 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
+                className="min-h-[36px] w-full min-w-0 rounded-lg border border-zinc-200/90 bg-zinc-50/80 px-2.5 py-1.5 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
               >
                 <option value="">
                   {loadingSubstrates ? "Loading…" : "Select substrate"}
@@ -2765,7 +2978,7 @@ const fetchPanel = useCallback(
                 ))}
               </select>
             </label>
-            <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+            <label className="flex min-w-0 flex-col gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
               Activation
               <select
                 value={activeActivation}
@@ -2776,7 +2989,7 @@ const fetchPanel = useCallback(
                   !activations.length
                 }
                 onChange={(e) => selectActivation(e.target.value)}
-                className="min-h-[38px] w-full min-w-0 rounded-xl border border-zinc-200/90 bg-zinc-50/80 px-3 py-2 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
+                className="min-h-[36px] w-full min-w-0 rounded-lg border border-zinc-200/90 bg-zinc-50/80 px-2.5 py-1.5 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-600"
               >
                 <option value="">
                   {loadingEvents || loadingActivation
@@ -2794,7 +3007,7 @@ const fetchPanel = useCallback(
             </label>
           </div>
           {(loadingSubstrates || loadingEvents || loadingActivation) && (
-            <p className="mt-2.5 animate-pulse text-xs text-zinc-500">
+            <p className="mt-2 animate-pulse text-xs text-zinc-500">
               {loadingActivation
                 ? "Loading activation context…"
                 : "Syncing state from API…"}
@@ -2806,11 +3019,11 @@ const fetchPanel = useCallback(
             currentSelectorSubstrate &&
             !activations.length &&
             !error && (
-              <p className="mt-2.5 text-xs text-zinc-500">
+              <p className="mt-2 text-xs text-zinc-500">
                 No persisted activations found for {currentSelectorSubstrate}.
               </p>
             )}
-          {error && <p className={`mt-2.5 ${errText}`}>{error}</p>}
+          {error && <p className={`mt-2 ${errText}`}>{error}</p>}
         </section>
 
         {activeClip && (
@@ -2841,8 +3054,8 @@ const fetchPanel = useCallback(
         )}
 
         {activeClip && (
-          <section className="min-w-0 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
               <div>
                 <h2 className="text-sm font-semibold">Network contexts</h2>
                 <p className="text-xs text-zinc-500">
@@ -2856,7 +3069,7 @@ const fetchPanel = useCallback(
               )}
             </div>
             {activeNetworks.length ? (
-              <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+              <div className="grid min-w-0 grid-cols-1 gap-1.5 xl:grid-cols-2">
                 {activeNetworks.map((network) => {
                   const key = `${activeClip.substrate}:${activeClip.activation}:${network}`;
                   return (
@@ -2874,22 +3087,22 @@ const fetchPanel = useCallback(
                       minerBusy={Boolean(minerBusy[key])}
                       minerMessage={minerMessages[key]}
                       onStart={(flow) => minerAction(network, "start", flow)}
-onStop={(flow) => minerAction(network, "stop", flow)}
-onRefresh={(flow) =>
-  refreshStatus(
-    activeClip.substrate,
-    activeClip.activation,
-    network,
-    flow,
-    activeEvent?.delta
-  ).catch((e) =>
-    setMinerMessages((prev) => ({
-      ...prev,
-      [key]: e.message,
-    }))
-  )
-}
-onLog={(flow) => fetchPanel(network, "log", undefined, flow)}
+                      onStop={(flow) => minerAction(network, "stop", flow)}
+                      onRefresh={(flow) =>
+                        refreshStatus(
+                          activeClip.substrate,
+                          activeClip.activation,
+                          network,
+                          flow,
+                          activeEvent?.delta
+                        ).catch((e) =>
+                          setMinerMessages((prev) => ({
+                            ...prev,
+                            [key]: e.message,
+                          }))
+                        )
+                      }
+                      onLog={(flow) => fetchPanel(network, "log", undefined, flow)}
                       onPackets={() => fetchPanel(network, "packets")}
                       onSubmissionInputs={(submission) =>
                         fetchPanel(network, "inputs", submission)
@@ -2900,8 +3113,14 @@ onLog={(flow) => fetchPanel(network, "log", undefined, flow)}
                       onSubmissionTransaction={(submission) =>
                         fetchPanel(network, "transaction", submission)
                       }
-                      onSigning={(submission) =>
-                        fetchPanel(network, "signing", submission)
+                      onSigning={(submission, request, flow) =>
+                        fetchPanel(
+                          network,
+                          "signing",
+                          submission,
+                          flow,
+                          request
+                        )
                       }
                       onNetworkBoard={() => fetchPanel(network, "board")}
                       onNotify={setNotice}
@@ -2910,7 +3129,7 @@ onLog={(flow) => fetchPanel(network, "log", undefined, flow)}
                 })}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-zinc-300 p-4 text-xs text-zinc-500 dark:border-zinc-800">
+              <div className="rounded-xl border border-dashed border-zinc-300 p-3 text-xs text-zinc-500 dark:border-zinc-800">
                 No networks registered for this activation.
               </div>
             )}
