@@ -1394,41 +1394,45 @@ function WirePacketsPanel({
   }
 
   async function openSigningForm(submission) {
-    setSigningFormError("");
-    setSigningLoadingSubmission(submission);
+  setSigningFormError("");
+  setSigningLoadingSubmission(submission);
 
-    try {
-      const [psbtRecord, sighashResponse] = await Promise.all([
-        onLoadSubmissionPsbt(submission),
-        onLoadSighashTypes(submission, observationFlow),
-      ]);
+  try {
+    // Load the PSBT for the selected submission first.
+    const psbtRecord = await onLoadSubmissionPsbt(submission);
 
-      const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
+    const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
 
-      if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
-        throw new Error(
-          `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
-        );
-      }
+    if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
+      throw new Error(
+        `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
+      );
+    }
 
-      if (!Array.isArray(sighashResponse?.inputs)) {
-        throw new Error(
-          `Sighash options are unavailable for submission #${submission}.`
-        );
-      }
+    // Resolve SIGHASH options for the transaction contained in that PSBT.
+    const sighashResponse = await onLoadSighashTypes(
+      submission,
+      observationFlow
+    );
 
-      setSighashTypesBySubmission((prev) => ({
-        ...prev,
-        [submission]: sighashResponse,
-      }));
+    if (!Array.isArray(sighashResponse?.inputs)) {
+      throw new Error(
+        `Sighash options are unavailable for submission #${submission}.`
+      );
+    }
 
-      const inputCount = decodedUnsigned.inputs.length;
+    setSighashTypesBySubmission((prev) => ({
+      ...prev,
+      [submission]: sighashResponse,
+    }));
 
-      if (inputCount <= 0) {
-        throw new Error(
-          `Submission #${submission} unsigned transaction has no inputs to sign.`
-        );
-      }
+    const inputCount = decodedUnsigned.inputs.length;
+
+    if (inputCount <= 0) {
+      throw new Error(
+        `Submission #${submission} unsigned transaction has no inputs to sign.`
+      );
+    }
 
       const existing = signingKeysBySubmission[submission];
 
