@@ -30,7 +30,7 @@ const ROUTES = {
     "GET",
     `/wallets/${encodeURIComponent(name)}/events`,
   ],
-  
+
   event: ({ name, activation }) => [
     "GET",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/event`,
@@ -95,8 +95,8 @@ const ROUTES = {
     "POST",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
   ],
-  
-    sighashTypes: ({
+
+  sighashTypes: ({
     name,
     activation,
     network,
@@ -491,7 +491,7 @@ function extractUnsignedTxHexFromPsbtHex(psbtHex) {
     magic[3] !== 0x74 ||
     magic[4] !== 0xff
   ) {
-    throw new Error("Invalid PSBT magic bytes.");
+    throw new Error("Invalid PSBT magic bytes: expected 70736274ff.");
   }
 
   while (true) {
@@ -944,13 +944,9 @@ function SubmissionPsbtPanel({ data, loading, error }) {
 
       <div className="mt-1.5 min-w-0 space-y-1.5 border-t border-zinc-200/70 pt-1.5 dark:border-zinc-800/80">
         {loading ? (
-          <p className="animate-pulse text-xs text-zinc-500">
-            Loading PSBT…
-          </p>
+          <p className="animate-pulse text-xs text-zinc-500">Loading PSBT…</p>
         ) : error ? (
-          <p className={`whitespace-pre-wrap break-words ${errText}`}>
-            {error}
-          </p>
+          <p className={`whitespace-pre-wrap break-words ${errText}`}>{error}</p>
         ) : data ? (
           <>
             {unsignedTransaction && (
@@ -1017,9 +1013,7 @@ function SubmissionTransactionPanel({ submission, data, loading, error }) {
             Loading signed transaction #{submission}…
           </p>
         ) : error ? (
-          <p className={`whitespace-pre-wrap break-words ${errText}`}>
-            {error}
-          </p>
+          <p className={`whitespace-pre-wrap break-words ${errText}`}>{error}</p>
         ) : decoded ? (
           <>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
@@ -1362,8 +1356,7 @@ function WirePacketsPanel({
   const [signingLoadingSubmission, setSigningLoadingSubmission] = useState(null);
   const [signingKeysBySubmission, setSigningKeysBySubmission] = useState({});
   const [signingFormError, setSigningFormError] = useState("");
-  const [sighashTypesBySubmission, setSighashTypesBySubmission] =
-    useState({});
+  const [sighashTypesBySubmission, setSighashTypesBySubmission] = useState({});
 
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
@@ -1401,101 +1394,101 @@ function WirePacketsPanel({
   }
 
   async function openSigningForm(submission) {
-  setSigningFormError("");
-  setSigningLoadingSubmission(submission);
+    setSigningFormError("");
+    setSigningLoadingSubmission(submission);
 
-  try {
-    const [psbtRecord, sighashResponse] = await Promise.all([
-      onLoadSubmissionPsbt(submission),
-      onLoadSighashTypes(submission, observationFlow),
-    ]);
+    try {
+      const [psbtRecord, sighashResponse] = await Promise.all([
+        onLoadSubmissionPsbt(submission),
+        onLoadSighashTypes(submission, observationFlow),
+      ]);
 
-    const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
+      const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
 
-    if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
-      throw new Error(
-        `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
-      );
-    }
+      if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
+        throw new Error(
+          `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
+        );
+      }
 
-    if (!Array.isArray(sighashResponse?.inputs)) {
-      throw new Error(
-        `Sighash options are unavailable for submission #${submission}.`
-      );
-    }
+      if (!Array.isArray(sighashResponse?.inputs)) {
+        throw new Error(
+          `Sighash options are unavailable for submission #${submission}.`
+        );
+      }
 
-    setSighashTypesBySubmission((prev) => ({
-      ...prev,
-      [submission]: sighashResponse,
-    }));
+      setSighashTypesBySubmission((prev) => ({
+        ...prev,
+        [submission]: sighashResponse,
+      }));
 
-    const inputCount = decodedUnsigned.inputs.length;
+      const inputCount = decodedUnsigned.inputs.length;
 
-    if (inputCount <= 0) {
-      throw new Error(
-        `Submission #${submission} unsigned transaction has no inputs to sign.`
-      );
-    }
+      if (inputCount <= 0) {
+        throw new Error(
+          `Submission #${submission} unsigned transaction has no inputs to sign.`
+        );
+      }
 
-    const existing = signingKeysBySubmission[submission];
+      const existing = signingKeysBySubmission[submission];
 
-    if (existing?.length) {
-      const filtered = [];
-      const seen = new Set();
+      if (existing?.length) {
+        const filtered = [];
+        const seen = new Set();
 
-      for (const row of existing) {
-        const idx = Number(row.input_index);
+        for (const row of existing) {
+          const idx = Number(row.input_index);
 
-        if (
-          Number.isSafeInteger(idx) &&
-          idx >= 0 &&
-          idx < inputCount &&
-          !seen.has(idx)
-        ) {
-          seen.add(idx);
+          if (
+            Number.isSafeInteger(idx) &&
+            idx >= 0 &&
+            idx < inputCount &&
+            !seen.has(idx)
+          ) {
+            seen.add(idx);
 
-          filtered.push({
-            input_index: idx,
-            private_key: row.private_key || "",
-            sighash_type: row.sighash_type ?? "",
-          });
+            filtered.push({
+              input_index: idx,
+              private_key: row.private_key || "",
+              sighash_type: row.sighash_type ?? "",
+            });
+          }
+        }
+
+        if (filtered.length > 0) {
+          setSigningKeysBySubmission((prev) => ({
+            ...prev,
+            [submission]: filtered,
+          }));
+
+          setSigningSubmission(submission);
+          return;
         }
       }
 
-      if (filtered.length > 0) {
-        setSigningKeysBySubmission((prev) => ({
-          ...prev,
-          [submission]: filtered,
-        }));
+      setSigningKeysBySubmission((prev) => ({
+        ...prev,
+        [submission]: [
+          {
+            input_index: 0,
+            private_key: "",
+            sighash_type: "",
+          },
+        ],
+      }));
 
-        setSigningSubmission(submission);
-        return;
-      }
+      setSigningSubmission(submission);
+    } catch (e) {
+      setSigningSubmission(null);
+
+      setSigningFormError(
+        e?.message ||
+          `Failed to load unsigned PSBT transaction for submission #${submission}.`
+      );
+    } finally {
+      setSigningLoadingSubmission(null);
     }
-
-    setSigningKeysBySubmission((prev) => ({
-      ...prev,
-      [submission]: [
-        {
-          input_index: 0,
-          private_key: "",
-          sighash_type: "",
-        },
-      ],
-    }));
-
-    setSigningSubmission(submission);
-  } catch (e) {
-    setSigningSubmission(null);
-
-    setSigningFormError(
-      e?.message ||
-        `Failed to load unsigned PSBT transaction for submission #${submission}.`
-    );
-  } finally {
-    setSigningLoadingSubmission(null);
   }
-}
 
   function updateSigningKey(submission, index, field, value) {
     setSigningFormError("");
@@ -1894,8 +1887,10 @@ function WirePacketsPanel({
                           className={btnCompactAction}
                           disabled={subPsbtLoading}
                           onClick={() =>
-  void onLoadSubmissionPsbt(submission)
-}
+                            void onLoadSubmissionPsbt(submission).catch(
+                              () => {}
+                            )
+                          }
                         >
                           {subPsbtLoading ? "Loading PSBT…" : "PSBT"}
                         </button>
@@ -2009,266 +2004,268 @@ function WirePacketsPanel({
                             decoded={unsignedDecoded}
                           />
 
-                    {signingRows.map((key, index) => {
-  const assignedOtherIndexes = new Set(
-    signingRows
-      .filter((_, pos) => pos !== index)
-      .map((row) => Number(row.input_index))
-      .filter(
-        (idx) =>
-          Number.isSafeInteger(idx) &&
-          idx >= 0 &&
-          idx < signingInputCount
-      )
-  );
+                          {signingRows.map((key, index) => {
+                            const assignedOtherIndexes = new Set(
+                              signingRows
+                                .filter((_, pos) => pos !== index)
+                                .map((row) => Number(row.input_index))
+                                .filter(
+                                  (idx) =>
+                                    Number.isSafeInteger(idx) &&
+                                    idx >= 0 &&
+                                    idx < signingInputCount
+                                )
+                            );
 
-  const inputSighash = sighashTypesBySubmission?.[
-    submission
-  ]?.inputs?.find(
-    (item) =>
-      Number(item.input_index) === Number(key.input_index)
-  );
+                            const inputSighash = sighashTypesBySubmission?.[
+                              submission
+                            ]?.inputs?.find(
+                              (item) =>
+                                Number(item.input_index) ===
+                                Number(key.input_index)
+                            );
 
-  const sighashOptions = Array.isArray(inputSighash?.options)
-    ? inputSighash.options
-    : [];
+                            const sighashOptions = Array.isArray(
+                              inputSighash?.options
+                            )
+                              ? inputSighash.options
+                              : [];
 
-  const suggestedSighash = inputSighash?.suggested ?? null;
+                            const suggestedSighash =
+                              inputSighash?.suggested ?? null;
 
-  return (
-    <div
-      key={`${submission}-signing-key-${index}`}
-      className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold">
-          Input signing key #{index + 1}
-        </span>
+                            return (
+                              <div
+                                key={`${submission}-signing-key-${index}`}
+                                className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold">
+                                    Input signing key #{index + 1}
+                                  </span>
 
-        <button
-          type="button"
-          className={btnCompactAction}
-          onClick={() => removeSigningKey(submission, index)}
-        >
-          Remove
-        </button>
-      </div>
+                                  <button
+                                    type="button"
+                                    className={btnCompactAction}
+                                    onClick={() =>
+                                      removeSigningKey(submission, index)
+                                    }
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
 
-      <InputIndexAutocomplete
-        submission={submission}
-        rowIndex={index}
-        value={key.input_index}
-        inputCount={signingInputCount}
-        assignedOtherIndexes={assignedOtherIndexes}
-        onSelectIndex={(nextIdx) =>
-          updateSigningKey(
-            submission,
-            index,
-            "input_index",
-            nextIdx
-          )
-        }
-      />
+                                <InputIndexAutocomplete
+                                  submission={submission}
+                                  rowIndex={index}
+                                  value={key.input_index}
+                                  inputCount={signingInputCount}
+                                  assignedOtherIndexes={assignedOtherIndexes}
+                                  onSelectIndex={(nextIdx) =>
+                                    updateSigningKey(
+                                      submission,
+                                      index,
+                                      "input_index",
+                                      nextIdx
+                                    )
+                                  }
+                                />
 
-      {/* Private key and event coordinate */}
-      <div className="flex items-end gap-1.5">
-        <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
-          Private key · 32 bytes hexadecimal
+                                <div className="flex items-end gap-1.5">
+                                  <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
+                                    Private key · 32 bytes hexadecimal
+                                    <input
+                                      type="text"
+                                      autoComplete="off"
+                                      autoCapitalize="off"
+                                      spellCheck={false}
+                                      required
+                                      maxLength={64}
+                                      minLength={64}
+                                      placeholder="64 hexadecimal characters"
+                                      value={key.private_key}
+                                      onChange={(event) =>
+                                        updateSigningKey(
+                                          submission,
+                                          index,
+                                          "private_key",
+                                          event.target.value
+                                        )
+                                      }
+                                      className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                    />
+                                  </label>
 
-          <input
-            type="text"
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            required
-            maxLength={64}
-            minLength={64}
-            placeholder="64 hexadecimal characters"
-            value={key.private_key}
-            onChange={(event) =>
-              updateSigningKey(
-                submission,
-                index,
-                "private_key",
-                event.target.value
-              )
-            }
-            className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-          />
-        </label>
+                                  <button
+                                    type="button"
+                                    className={btnCoordinate}
+                                    disabled={!coordinateHex}
+                                    title={
+                                      coordinateHex
+                                        ? "Fill this input with active event.qtm.coordinate"
+                                        : "No active event QTM coordinate available"
+                                    }
+                                    onClick={() =>
+                                      applyEventCoordinate(submission, index)
+                                    }
+                                  >
+                                    coordinate
+                                  </button>
+                                </div>
 
-        <button
-          type="button"
-          className={btnCoordinate}
-          disabled={!coordinateHex}
-          title={
-            coordinateHex
-              ? "Fill this input with active event.qtm.coordinate"
-              : "No active event QTM coordinate available"
-          }
-          onClick={() =>
-            applyEventCoordinate(submission, index)
-          }
-        >
-          coordinate
-        </button>
-      </div>
+                                <div className="space-y-1.5">
+                                  <label className="block text-[11px] text-zinc-500">
+                                    Sighash type · optional
+                                    <select
+                                      value={key.sighash_type ?? ""}
+                                      onChange={(event) =>
+                                        updateSigningKey(
+                                          submission,
+                                          index,
+                                          "sighash_type",
+                                          event.target.value
+                                        )
+                                      }
+                                      className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                                    >
+                                      <option value="">
+                                        Automatic · script default
+                                      </option>
 
-      {/* Sighash selector populated by GET /sighash-types */}
-      <div className="space-y-1.5">
-        <label className="block text-[11px] text-zinc-500">
-          Sighash type · optional
+                                      {sighashOptions.map((option) => (
+                                        <option
+                                          key={`${option.value}-${option.name}`}
+                                          value={String(option.value)}
+                                        >
+                                          {option.label} · {option.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
 
-          <select
-            value={key.sighash_type ?? ""}
-            onChange={(event) =>
-              updateSigningKey(
-                submission,
-                index,
-                "sighash_type",
-                event.target.value
-              )
-            }
-            className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-          >
-            <option value="">
-              Automatic · script default
-            </option>
+                                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                                    <span className="mr-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                      Suggested
+                                    </span>
 
-            {sighashOptions.map((option) => (
-              <option
-                key={option.value}
-                value={String(option.value)}
-              >
-                {option.label} · {option.name}
-              </option>
-            ))}
-          </select>
-        </label>
+                                    {suggestedSighash && (
+                                      <button
+                                        type="button"
+                                        title={suggestedSighash.description}
+                                        onClick={() =>
+                                          updateSigningKey(
+                                            submission,
+                                            index,
+                                            "sighash_type",
+                                            String(suggestedSighash.value)
+                                          )
+                                        }
+                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                          Number(key.sighash_type) ===
+                                          suggestedSighash.value
+                                            ? "border-emerald-400 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
+                                            : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                        }`}
+                                      >
+                                        {suggestedSighash.label}
+                                      </button>
+                                    )}
 
-        {/* API-recommended sighash */}
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <span className="mr-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-            Suggested
-          </span>
+                                    {inputSighash?.taproot === true && (
+                                      <span className="text-[10px] text-zinc-500">
+                                        Taproot
+                                      </span>
+                                    )}
 
-          {suggestedSighash && (
-            <button
-              type="button"
-              title={suggestedSighash.description}
-              onClick={() =>
-                updateSigningKey(
-                  submission,
-                  index,
-                  "sighash_type",
-                  String(suggestedSighash.value)
-                )
-              }
-              className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                Number(key.sighash_type) === suggestedSighash.value
-                  ? "border-emerald-400 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
-              }`}
-            >
-              {suggestedSighash.label}
-            </button>
-          )}
+                                    {inputSighash?.taproot === false && (
+                                      <span className="text-[10px] text-zinc-500">
+                                        Non-Taproot
+                                      </span>
+                                    )}
 
-          {inputSighash?.taproot === true && (
-            <span className="text-[10px] text-zinc-500">
-              Taproot
-            </span>
-          )}
+                                    {!inputSighash && (
+                                      <span className="text-[10px] text-zinc-500">
+                                        Loading input suggestions…
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
 
-          {inputSighash?.taproot === false && (
-            <span className="text-[10px] text-zinc-500">
-              Non-Taproot
-            </span>
-          )}
+                          {signingFormError && (
+                            <p role="alert" className={errText}>
+                              {signingFormError}
+                            </p>
+                          )}
 
-          {!inputSighash && (
-            <span className="text-[10px] text-zinc-500">
-              Loading input suggestions…
-            </span>
-          )}
+                          <button
+                            type="button"
+                            className={btnCompactAction}
+                            disabled={allIndexesAssigned}
+                            onClick={() => addSigningKey(submission)}
+                          >
+                            + Add input key
+                          </button>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200/60 pt-2 dark:border-emerald-900/50">
+                            <span className="text-[10px] text-zinc-500">
+                              Keys are submitted in one transaction-level request.
+                            </span>
+
+                            <button
+                              type="submit"
+                              className={btnSuccess}
+                              disabled={Boolean(panelBusy)}
+                            >
+                              {panelBusy === `signing:${submission}`
+                                ? "Signing…"
+                                : "Submit signing request"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                    {signedOpen && (
+                      <SubmissionTransactionPanel
+                        submission={submission}
+                        data={subTransaction}
+                        loading={subTransactionLoading}
+                        error={subTransactionError}
+                      />
+                    )}
+
+                    <SubmissionPsbtPanel
+                      data={subPsbt}
+                      loading={subPsbtLoading}
+                      error={subPsbtError}
+                    />
+
+                    <SubmissionInputsPanel
+                      items={subInputs}
+                      loading={subInputsLoading}
+                      error={subInputsError}
+                    />
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
-      </div>
+      )}
+
+      <details className="text-[11px] text-zinc-500">
+        <summary className="cursor-pointer select-none">
+          Raw aggregate response
+        </summary>
+
+        <pre className="mt-1 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
+          {JSON.stringify(data, null, 2)}
+        </pre>
+      </details>
     </div>
   );
-})}
-
-{signingFormError && (
-  <p role="alert" className={errText}>
-    {signingFormError}
-  </p>
-)}
-
-<button
-  type="button"
-  className={btnCompactAction}
-  disabled={allIndexesAssigned}
-  onClick={() => addSigningKey(submission)}
->
-  + Add input key
-</button>
-
-<div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200/60 pt-2 dark:border-emerald-900/50">
-  <span className="text-[10px] text-zinc-500">
-    Keys are submitted in one transaction-level request.
-  </span>
-
-  <button
-    type="submit"
-    className={btnSuccess}
-    disabled={Boolean(panelBusy)}
-  >
-    {panelBusy === `signing:${submission}`
-      ? "Signing…"
-      : "Submit signing request"}
-  </button>
-</div>
-</form>
-)}
-
-{signedOpen && (
-  <SubmissionTransactionPanel
-    submission={submission}
-    data={subTransaction}
-    loading={subTransactionLoading}
-    error={subTransactionError}
-  />
-)}
-
-<SubmissionPsbtPanel
-  data={subPsbt}
-  loading={subPsbtLoading}
-  error={subPsbtError}
-/>
-
-<SubmissionInputsPanel
-  items={subInputs}
-  loading={subInputsLoading}
-  error={subInputsError}
-/>
-</>
-)}
-</div>
-);
-})}
-</div>
-)}
-
-<details className="text-[11px] text-zinc-500">
-  <summary className="cursor-pointer select-none">
-    Raw aggregate response
-  </summary>
-
-  <pre className="mt-1 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
-    {JSON.stringify(data, null, 2)}
-  </pre>
-</details>
-</div>
-);
 }
 
 function EventMetrics({ event }) {
@@ -2413,13 +2410,17 @@ function NetworkCard(props) {
     setPanelBusy("");
   }
 
-
   const loadSighashTypes = useCallback(
     async (submission, flow) => {
+      const substrateName = activeClip?.substrate;
+      const activation = activeClip?.activation;
+      if (!substrateName || activation == null) {
+        throw new Error("Active substrate or activation is unavailable.");
+      }
       return req(
         ROUTES.sighashTypes({
-          name: selectedSubstrateName,
-          activation: activeClip?.activation,
+          name: substrateName,
+          activation,
           network,
           submission,
           flow,
@@ -2427,76 +2428,71 @@ function NetworkCard(props) {
         })
       );
     },
-    [selectedSubstrateName, activeClip, activeEvent, network]
+    [activeClip?.substrate, activeClip?.activation, activeEvent?.delta, network]
   );
 
-async function loadSubmissionPsbt(submission) {
-  if (!Number.isSafeInteger(submission) || submission < 0) {
-    return null;
-  }
-
-  setPsbtLoadingBySubmission((prev) => ({
-    ...prev,
-    [submission]: true,
-  }));
-
-  setPsbtErrorBySubmission((prev) => ({
-    ...prev,
-    [submission]: "",
-  }));
-
-  try {
-    // Use the existing PSBT route only.
-    const psbt = await onSubmissionPsbt(submission);
-
-    if (!psbt || typeof psbt.hex !== "string" || !psbt.hex) {
-      throw new Error(
-        `Empty PSBT response for submission #${submission}.`
-      );
+  async function loadSubmissionPsbt(submission) {
+    if (!Number.isSafeInteger(submission) || submission < 0) {
+      return null;
     }
 
-    // Extract the unsigned transaction from the actual PSBT.
-    const unsignedHex = extractUnsignedTxHexFromPsbtHex(psbt.hex);
-
-    const decodedUnsigned = decodeBitcoinTransaction(unsignedHex);
-
-    if (!Array.isArray(decodedUnsigned.inputs)) {
-      throw new Error(
-        `Unable to decode unsigned transaction for submission #${submission}.`
-      );
-    }
-
-    const record = {
-      ...psbt,
-      unsignedTransaction: {
-        hex: unsignedHex,
-        decoded: decodedUnsigned,
-      },
-    };
-
-    setPsbtBySubmission((prev) => ({
+    setPsbtLoadingBySubmission((prev) => ({
       ...prev,
-      [submission]: record,
+      [submission]: true,
     }));
-
-    return record;
-  } catch (e) {
-    const msg =
-      e?.message || `Failed to load PSBT for submission #${submission}.`;
 
     setPsbtErrorBySubmission((prev) => ({
       ...prev,
-      [submission]: msg,
+      [submission]: "",
     }));
 
-    throw new Error(msg);
-  } finally {
-    setPsbtLoadingBySubmission((prev) => ({
-      ...prev,
-      [submission]: false,
-    }));
+    try {
+      const psbt = await onSubmissionPsbt(submission);
+
+      if (!psbt || typeof psbt.hex !== "string" || !psbt.hex) {
+        throw new Error(`Empty PSBT response for submission #${submission}.`);
+      }
+
+      const unsignedHex = extractUnsignedTxHexFromPsbtHex(psbt.hex);
+      const decodedUnsigned = decodeBitcoinTransaction(unsignedHex);
+
+      if (!Array.isArray(decodedUnsigned.inputs)) {
+        throw new Error(
+          `Unable to decode unsigned transaction for submission #${submission}.`
+        );
+      }
+
+      const record = {
+        ...psbt,
+        unsignedTransaction: {
+          hex: unsignedHex,
+          decoded: decodedUnsigned,
+        },
+      };
+
+      setPsbtBySubmission((prev) => ({
+        ...prev,
+        [submission]: record,
+      }));
+
+      return record;
+    } catch (e) {
+      const msg =
+        e?.message || `Failed to load PSBT for submission #${submission}.`;
+
+      setPsbtErrorBySubmission((prev) => ({
+        ...prev,
+        [submission]: msg,
+      }));
+
+      throw new Error(msg);
+    } finally {
+      setPsbtLoadingBySubmission((prev) => ({
+        ...prev,
+        [submission]: false,
+      }));
+    }
   }
-}
 
   const loadSubmissionTransaction = useCallback(
     async (submission) => {
@@ -3079,269 +3075,237 @@ export default function Home() {
     []
   );
 
+  const loadActivationContext = useCallback(
+    async (substrateName, rawActivation) => {
+      const activation = normalizeActivationId(rawActivation);
 
-
-const loadActivationContext = useCallback(
-  async (substrateName, rawActivation) => {
-    const activation = normalizeActivationId(rawActivation);
-
-    if (!substrateName || activation === null) {
-      throw new Error("Invalid substrate or activation identifier.");
-    }
-
-    activationRequestSeqRef.current += 1;
-    const requestId = activationRequestSeqRef.current;
-
-    activationAbortRef.current?.abort();
-
-    const ctrl = new AbortController();
-    activationAbortRef.current = ctrl;
-
-    const isStale = () =>
-      ctrl.signal.aborted ||
-      requestId !== activationRequestSeqRef.current;
-
-    setError("");
-    setLoadingActivation(true);
-    setLoadingBudgets(false);
-
-    setBudgets({});
-    setBudgetMessages({});
-    setMinerStatuses({});
-    setMinerMessages({});
-
-    setActivationBoard(null);
-    setActivationBoardError("");
-
-    try {
-      // 1. Load the authoritative activation context.
-      const networkData = await req(
-        ROUTES.networks({
-          name: substrateName,
-          activation,
-        }),
-        undefined,
-        ctrl.signal
-      );
-
-      if (isStale()) return;
-
-      // 2. Validate network data and activation metrics.
-      const validated = validateActivationNetworkResponse(
-        networkData,
-        substrateName,
-        activation
-      );
-
-      // 3. Commit activation immediately.
-      setActiveClip({
-        substrate: validated.substrate,
-        activation: validated.activation,
-      });
-
-      setActiveEvent(validated.event);
-      setActiveNetworks(validated.networks);
-      setLoadingActivation(false);
-
-      // 4. Load budgets independently.
-      void loadBudgetsIndependently(
-        validated.substrate,
-        validated.activation,
-        validated.networks,
-        requestId
-      );
-
-      // 5. Load miner status independently.
-      void Promise.allSettled(
-        validated.networks.map((network) =>
-          refreshStatus(
-            validated.substrate,
-            validated.activation,
-            network,
-            "receive",
-            validated.event?.delta
-          )
-        )
-      );
-
-      // 6. Load the persisted event separately.
-      // This must never block activation, budgets, or miner status.
-      void req(
-        ROUTES.event({
-          name: substrateName,
-          activation,
-        }),
-        undefined,
-        ctrl.signal
-      )
-        .then((eventData) => {
-          if (isStale()) return;
-
-          const persistedEvent =
-            eventData?.event ?? eventData;
-
-          const eventActivation = normalizeActivationId(
-            persistedEvent?.activation
-          );
-
-          if (eventActivation !== activation) {
-            throw new Error(
-              `Persisted event activation mismatch: expected ${activation}.`
-            );
-          }
-
-          const coordinate =
-            persistedEvent?.qtm?.coordinate ??
-            persistedEvent?.event?.qtm?.coordinate ??
-            persistedEvent?.coordinate;
-
-          if (coordinate == null) {
-            throw new Error(
-              `Persisted event ${activation} has no QTM coordinate.`
-            );
-          }
-
-          const coordinateHex =
-            coordinateToHex32(coordinate);
-
-          const activeEvent = {
-            ...validated.event,
-            ...persistedEvent,
-            qtm: {
-              ...(persistedEvent.qtm || {}),
-              coordinate: coordinateHex,
-              commitment:
-                persistedEvent?.qtm?.commitment ??
-                persistedEvent?.commitment,
-            },
-          };
-
-          if (isStale()) return;
-
-          setActiveEvent(activeEvent);
-
-          // Keep ActiveClip's original context shape.
-          // Do not make activation identity depend on event loading.
-        })
-        .catch((e) => {
-          if (isStale() || e?.name === "AbortError") {
-            return;
-          }
-
-          console.error(
-            "[EventStore] Optional persisted event load failed:",
-            e
-          );
-        });
-    } catch (e) {
-      if (isStale() || e?.name === "AbortError") {
-        return;
+      if (!substrateName || activation === null) {
+        throw new Error("Invalid substrate or activation identifier.");
       }
 
-      console.error(
-        "[EventStore] Activation context failed:",
-        {
+      activationRequestSeqRef.current += 1;
+      const requestId = activationRequestSeqRef.current;
+
+      activationAbortRef.current?.abort();
+
+      const ctrl = new AbortController();
+      activationAbortRef.current = ctrl;
+
+      const isStale = () =>
+        ctrl.signal.aborted || requestId !== activationRequestSeqRef.current;
+
+      setError("");
+      setLoadingActivation(true);
+      setLoadingBudgets(false);
+
+      setBudgets({});
+      setBudgetMessages({});
+      setMinerStatuses({});
+      setMinerMessages({});
+
+      setActivationBoard(null);
+      setActivationBoardError("");
+
+      try {
+        const networkData = await req(
+          ROUTES.networks({
+            name: substrateName,
+            activation,
+          }),
+          undefined,
+          ctrl.signal
+        );
+
+        if (isStale()) return;
+
+        const validated = validateActivationNetworkResponse(
+          networkData,
+          substrateName,
+          activation
+        );
+
+        setActiveClip({
+          substrate: validated.substrate,
+          activation: validated.activation,
+        });
+
+        setActiveEvent(validated.event);
+        setActiveNetworks(validated.networks);
+        setLoadingActivation(false);
+
+        void loadBudgetsIndependently(
+          validated.substrate,
+          validated.activation,
+          validated.networks,
+          requestId
+        );
+
+        void Promise.allSettled(
+          validated.networks.map((network) =>
+            refreshStatus(
+              validated.substrate,
+              validated.activation,
+              network,
+              "receive",
+              validated.event?.delta
+            )
+          )
+        );
+
+        void req(
+          ROUTES.event({
+            name: substrateName,
+            activation,
+          }),
+          undefined,
+          ctrl.signal
+        )
+          .then((eventData) => {
+            if (isStale()) return;
+
+            const persistedEvent = eventData?.event ?? eventData;
+
+            const eventActivation = normalizeActivationId(
+              persistedEvent?.activation
+            );
+
+            if (eventActivation !== activation) {
+              throw new Error(
+                `Persisted event activation mismatch: expected ${activation}.`
+              );
+            }
+
+            const coordinate =
+              persistedEvent?.qtm?.coordinate ??
+              persistedEvent?.event?.qtm?.coordinate ??
+              persistedEvent?.coordinate;
+
+            if (coordinate == null) {
+              throw new Error(
+                `Persisted event ${activation} has no QTM coordinate.`
+              );
+            }
+
+            const coordinateHex = coordinateToHex32(coordinate);
+
+            const enrichedEvent = {
+              ...validated.event,
+              ...persistedEvent,
+              qtm: {
+                ...(persistedEvent.qtm || {}),
+                coordinate: coordinateHex,
+                commitment:
+                  persistedEvent?.qtm?.commitment ??
+                  persistedEvent?.commitment,
+              },
+            };
+
+            if (isStale()) return;
+
+            setActiveEvent(enrichedEvent);
+          })
+          .catch((e) => {
+            if (isStale() || e?.name === "AbortError") {
+              return;
+            }
+
+            console.error(
+              "[EventStore] Optional persisted event load failed:",
+              e
+            );
+          });
+      } catch (e) {
+        if (isStale() || e?.name === "AbortError") {
+          return;
+        }
+
+        console.error("[EventStore] Activation context failed:", {
           substrate: substrateName,
           activation,
           error: e,
-        }
-      );
+        });
+
+        setActiveClip(null);
+        setActiveEvent(null);
+        setActiveNetworks([]);
+
+        setBudgets({});
+        setMinerStatuses({});
+
+        setActivationBoard(null);
+        setActivationBoardError("");
+
+        setError(e?.message || "Failed to load activation context.");
+        setLoadingActivation(false);
+      }
+    },
+    [loadBudgetsIndependently, refreshStatus]
+  );
+
+  const selectSubstrate = useCallback(
+    async (name) => {
+      activationRequestSeqRef.current += 1;
+      activationAbortRef.current?.abort();
+      budgetAbortRef.current?.abort();
+
+      setSelectedSubstrateName(name);
+
+      setError("");
+      setEvents([]);
 
       setActiveClip(null);
       setActiveEvent(null);
       setActiveNetworks([]);
 
       setBudgets({});
+      setBudgetMessages({});
       setMinerStatuses({});
+      setMinerMessages({});
 
       setActivationBoard(null);
       setActivationBoardError("");
 
-      setError(
-        e?.message || "Failed to load activation context."
-      );
       setLoadingActivation(false);
-    }
-  },
-  [loadBudgetsIndependently, refreshStatus]
-);
+      setLoadingBudgets(false);
 
-
-
-const selectSubstrate = useCallback(
-  async (name) => {
-    activationRequestSeqRef.current += 1;
-    activationAbortRef.current?.abort();
-    budgetAbortRef.current?.abort();
-
-    // Substrate selection remains independent.
-    setSelectedSubstrateName(name);
-
-    setError("");
-    setEvents([]);
-
-    // Clear the previous activation context.
-    setActiveClip(null);
-    setActiveEvent(null);
-    setActiveNetworks([]);
-
-    setBudgets({});
-    setBudgetMessages({});
-    setMinerStatuses({});
-    setMinerMessages({});
-
-    setActivationBoard(null);
-    setActivationBoardError("");
-
-    setLoadingActivation(false);
-    setLoadingBudgets(false);
-
-    if (!name) {
-      setLoadingEvents(false);
-      return;
-    }
-
-    setLoadingEvents(true);
-
-    try {
-      // Load this substrate's persisted activation history.
-      const data = await req(
-        ROUTES.events({ name })
-      );
-
-      const list = Array.isArray(data)
-        ? data
-        : data?.events || data?.activations || [];
-
-      setEvents(list);
-
-      const normalizedIds = list
-        .map(activationId)
-        .filter((id) => id !== null);
-
-      if (!normalizedIds.length) {
+      if (!name) {
+        setLoadingEvents(false);
         return;
       }
 
-      // Preserve the original latest-event choice-board behavior.
-      const latestId = normalizedIds.reduce(
-        (max, current) =>
-          current > max ? current : max,
-        normalizedIds[0]
-      );
+      setLoadingEvents(true);
 
-      await loadActivationContext(name, latestId);
-    } catch (e) {
-      setError(
-        e?.message || "Failed to load activations."
-      );
-    } finally {
-      setLoadingEvents(false);
-    }
-  },
-  [loadActivationContext]
-);
+      try {
+        const data = await req(ROUTES.events({ name }));
 
+        const list = Array.isArray(data)
+          ? data
+          : data?.events || data?.activations || [];
+
+        setEvents(list);
+
+        const normalizedIds = list
+          .map(activationId)
+          .filter((id) => id !== null);
+
+        if (!normalizedIds.length) {
+          return;
+        }
+
+        const latestId = normalizedIds.reduce(
+          (max, current) => (current > max ? current : max),
+          normalizedIds[0]
+        );
+
+        await loadActivationContext(name, latestId);
+      } catch (e) {
+        setError(e?.message || "Failed to load activations.");
+      } finally {
+        setLoadingEvents(false);
+      }
+    },
+    [loadActivationContext]
+  );
 
   const selectActivation = useCallback(
     async (id) => {
