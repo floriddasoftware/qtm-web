@@ -90,6 +90,18 @@ const ROUTES = {
     "POST",
     `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/psbt/sign?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
   ],
+  
+    sighashTypes: ({
+    name,
+    activation,
+    network,
+    submission,
+    flow,
+    delta,
+  }) => [
+    "GET",
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/networks/${encodeURIComponent(network)}/wirepackets/${encodeURIComponent(submission)}/sighash-types?flow=${encodeURIComponent(serializeObservationFlow(flow, delta))}`,
+  ],
 
   networkBoard: ({ name, activation, network }) => [
     "GET",
@@ -1330,6 +1342,7 @@ function WirePacketsPanel({
   psbtLoadingBySubmission,
   psbtErrorBySubmission,
   onLoadSubmissionPsbt,
+  onLoadSighashTypes,
   transactionBySubmission,
   transactionLoadingBySubmission,
   transactionErrorBySubmission,
@@ -1344,6 +1357,8 @@ function WirePacketsPanel({
   const [signingLoadingSubmission, setSigningLoadingSubmission] = useState(null);
   const [signingKeysBySubmission, setSigningKeysBySubmission] = useState({});
   const [signingFormError, setSigningFormError] = useState("");
+  const [sighashTypesBySubmission, setSighashTypesBySubmission] =
+    useState({});
 
   if (!data && !error) return null;
   if (error) return <JsonPanel title="WirePackets" error={error} />;
@@ -1385,12 +1400,30 @@ function WirePacketsPanel({
     setSigningLoadingSubmission(submission);
 
     try {
-       const psbtRecord = await onLoadSubmissionPsbt(submission);
+          
+        const [psbtRecord, sighashResponse] = await Promise.all([
+        onLoadSubmissionPsbt(submission),
+        onLoadSighashTypes(submission, observationFlow),
+      ]);
+
       const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
+
       if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
         throw new Error(
           `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
         );
+      }
+
+      if (!Array.isArray(sighashResponse?.inputs)) {
+        throw new Error(
+          `Sighash options are unavailable for submission #${submission}.`
+        );
+      }
+
+      setSighashTypesBySubmission((prev) => ({
+        ...prev,
+        [submission]: sighashResponse,
+      }));
       }
 
       const inputCount = decodedUnsigned.inputs.length;
@@ -1964,194 +1997,266 @@ function WirePacketsPanel({
                             decoded={unsignedDecoded}
                           />
 
-                          {signingRows.map((key, index) => {
-                            const assignedOtherIndexes = new Set(
-                              signingRows
-                                .filter((_, pos) => pos !== index)
-                                .map((row) => Number(row.input_index))
-                                .filter(
-                                  (idx) =>
-                                    Number.isSafeInteger(idx) &&
-                                    idx >= 0 &&
-                                    idx < signingInputCount
-                                )
-                            );
+                    {signingRows.map((key, index) => {
+  const assignedOtherIndexes = new Set(
+    signingRows
+      .filter((_, pos) => pos !== index)
+      .map((row) => Number(row.input_index))
+      .filter(
+        (idx) =>
+          Number.isSafeInteger(idx) &&
+          idx >= 0 &&
+          idx < signingInputCount
+      )
+  );
 
-                            return (
-                              <div
-                                key={`${submission}-signing-key-${index}`}
-                                className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[11px] font-semibold">
-                                    Input signing key #{index + 1}
-                                  </span>
+  const inputSighash = sighashTypesBySubmission?.[
+    submission
+  ]?.inputs?.find(
+    (item) =>
+      Number(item.input_index) === Number(key.input_index)
+  );
 
-                                  <button
-                                    type="button"
-                                    className={btnCompactAction}
-                                    onClick={() =>
-                                      removeSigningKey(submission, index)
-                                    }
-                                  >
-                                    Remove
-                                  </button>
-                                </div>
+  const sighashOptions = Array.isArray(inputSighash?.options)
+    ? inputSighash.options
+    : [];
 
-                                <InputIndexAutocomplete
-                                  submission={submission}
-                                  rowIndex={index}
-                                  value={key.input_index}
-                                  inputCount={signingInputCount}
-                                  assignedOtherIndexes={assignedOtherIndexes}
-                                  onSelectIndex={(nextIdx) =>
-                                    updateSigningKey(
-                                      submission,
-                                      index,
-                                      "input_index",
-                                      nextIdx
-                                    )
-                                  }
-                                />
+  const suggestedSighash = inputSighash?.suggested ?? null;
 
-                                <div className="flex items-end gap-1.5">
-  <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
-    Private key · 32 bytes hexadecimal
+  return (
+    <div
+      key={`${submission}-signing-key-${index}`}
+      className="space-y-1.5 rounded-lg border border-zinc-200/80 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold">
+          Input signing key #{index + 1}
+        </span>
 
-    <input
-      type="text"
-      autoComplete="off"
-      autoCapitalize="off"
-      spellCheck={false}
-      required
-      maxLength={64}
-      minLength={64}
-      placeholder="64 hexadecimal characters"
-      value={key.private_key}
-      onChange={(event) =>
-        updateSigningKey(
-          submission,
-          index,
-          "private_key",
-          event.target.value
-        )
-      }
-      className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-    />
-  </label>
+        <button
+          type="button"
+          className={btnCompactAction}
+          onClick={() => removeSigningKey(submission, index)}
+        >
+          Remove
+        </button>
+      </div>
+
+      <InputIndexAutocomplete
+        submission={submission}
+        rowIndex={index}
+        value={key.input_index}
+        inputCount={signingInputCount}
+        assignedOtherIndexes={assignedOtherIndexes}
+        onSelectIndex={(nextIdx) =>
+          updateSigningKey(
+            submission,
+            index,
+            "input_index",
+            nextIdx
+          )
+        }
+      />
+
+      {/* Private key and event coordinate */}
+      <div className="flex items-end gap-1.5">
+        <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
+          Private key · 32 bytes hexadecimal
+
+          <input
+            type="text"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            required
+            maxLength={64}
+            minLength={64}
+            placeholder="64 hexadecimal characters"
+            value={key.private_key}
+            onChange={(event) =>
+              updateSigningKey(
+                submission,
+                index,
+                "private_key",
+                event.target.value
+              )
+            }
+            className="mt-1 min-h-[36px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+          />
+        </label>
+
+        <button
+          type="button"
+          className={btnCoordinate}
+          disabled={!coordinateHex}
+          title={
+            coordinateHex
+              ? "Fill this input with active event.qtm.coordinate"
+              : "No active event QTM coordinate available"
+          }
+          onClick={() =>
+            applyEventCoordinate(submission, index)
+          }
+        >
+          coordinate
+        </button>
+      </div>
+
+      {/* Sighash selector populated by GET /sighash-types */}
+      <div className="space-y-1.5">
+        <label className="block text-[11px] text-zinc-500">
+          Sighash type · optional
+
+          <select
+            value={key.sighash_type ?? ""}
+            onChange={(event) =>
+              updateSigningKey(
+                submission,
+                index,
+                "sighash_type",
+                event.target.value
+              )
+            }
+            className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+          >
+            <option value="">
+              Automatic · script default
+            </option>
+
+            {sighashOptions.map((option) => (
+              <option
+                key={option.value}
+                value={String(option.value)}
+              >
+                {option.label} · {option.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {/* API-recommended sighash */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <span className="mr-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+            Suggested
+          </span>
+
+          {suggestedSighash && (
+            <button
+              type="button"
+              title={suggestedSighash.description}
+              onClick={() =>
+                updateSigningKey(
+                  submission,
+                  index,
+                  "sighash_type",
+                  String(suggestedSighash.value)
+                )
+              }
+              className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                Number(key.sighash_type) === suggestedSighash.value
+                  ? "border-emerald-400 bg-emerald-100 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+              }`}
+            >
+              {suggestedSighash.label}
+            </button>
+          )}
+
+          {inputSighash?.taproot === true && (
+            <span className="text-[10px] text-zinc-500">
+              Taproot
+            </span>
+          )}
+
+          {inputSighash?.taproot === false && (
+            <span className="text-[10px] text-zinc-500">
+              Non-Taproot
+            </span>
+          )}
+
+          {!inputSighash && (
+            <span className="text-[10px] text-zinc-500">
+              Loading input suggestions…
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+})}
+
+{signingFormError && (
+  <p role="alert" className={errText}>
+    {signingFormError}
+  </p>
+)}
+
+<button
+  type="button"
+  className={btnCompactAction}
+  disabled={allIndexesAssigned}
+  onClick={() => addSigningKey(submission)}
+>
+  + Add input key
+</button>
+
+<div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200/60 pt-2 dark:border-emerald-900/50">
+  <span className="text-[10px] text-zinc-500">
+    Keys are submitted in one transaction-level request.
+  </span>
 
   <button
-    type="button"
-    className={btnCoordinate}
-    disabled={!coordinateHex}
-    title={
-      coordinateHex
-        ? "Fill this input with active event.qtm.coordinate"
-        : "No active event QTM coordinate available"
-    }
-    onClick={() =>
-      applyEventCoordinate(submission, index)
-    }
+    type="submit"
+    className={btnSuccess}
+    disabled={Boolean(panelBusy)}
   >
-    coordinate
+    {panelBusy === `signing:${submission}`
+      ? "Signing…"
+      : "Submit signing request"}
   </button>
 </div>
+</form>
+)}
 
-                                <label className="block text-[11px] text-zinc-500">
-                                  Sighash type · optional
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max="4294967295"
-                                    step="1"
-                                    placeholder="Default"
-                                    value={key.sighash_type}
-                                    onChange={(event) =>
-                                      updateSigningKey(
-                                        submission,
-                                        index,
-                                        "sighash_type",
-                                        event.target.value
-                                      )
-                                    }
-                                    className="mt-1 min-h-[34px] w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-xs text-zinc-900 outline-none focus:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
-                                  />
-                                </label>
-                              </div>
-                            );
-                          })}
+{signedOpen && (
+  <SubmissionTransactionPanel
+    submission={submission}
+    data={subTransaction}
+    loading={subTransactionLoading}
+    error={subTransactionError}
+  />
+)}
 
-                          {signingFormError && (
-                            <p role="alert" className={errText}>
-                              {signingFormError}
-                            </p>
-                          )}
-
-                          <button
-                            type="button"
-                            className={btnCompactAction}
-                            disabled={allIndexesAssigned}
-                            onClick={() => addSigningKey(submission)}
-                          >
-                            + Add input key
-                          </button>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-200/60 pt-2 dark:border-emerald-900/50">
-                            <span className="text-[10px] text-zinc-500">
-                              Keys are submitted in one transaction-level request.
-                            </span>
-
-                            <button
-                              type="submit"
-                              className={btnSuccess}
-                              disabled={Boolean(panelBusy)}
-                            >
-                              {panelBusy === `signing:${submission}`
-                                ? "Signing…"
-                                : "Submit signing request"}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-
-                    {signedOpen && (
-                      <SubmissionTransactionPanel
-                        submission={submission}
-                        data={subTransaction}
-                        loading={subTransactionLoading}
-                        error={subTransactionError}
-                      />
-                    )}
-
-                    <SubmissionPsbtPanel
+<SubmissionPsbtPanel
   data={subPsbt}
   loading={subPsbtLoading}
   error={subPsbtError}
 />
 
-                    <SubmissionInputsPanel
-                      items={subInputs}
-                      loading={subInputsLoading}
-                      error={subInputsError}
-                    />
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+<SubmissionInputsPanel
+  items={subInputs}
+  loading={subInputsLoading}
+  error={subInputsError}
+/>
+</>
+)}
+</div>
+);
+})}
+</div>
+)}
 
-      <details className="text-[11px] text-zinc-500">
-        <summary className="cursor-pointer select-none">
-          Raw aggregate response
-        </summary>
-        <pre className="mt-1 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
-          {JSON.stringify(data, null, 2)}
-        </pre>
-      </details>
-    </div>
-  );
+<details className="text-[11px] text-zinc-500">
+  <summary className="cursor-pointer select-none">
+    Raw aggregate response
+  </summary>
+
+  <pre className="mt-1 max-h-[55dvh] overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-200/90 bg-white p-2 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-900">
+    {JSON.stringify(data, null, 2)}
+  </pre>
+</details>
+</div>
+);
 }
 
 function EventMetrics({ event }) {
@@ -2295,6 +2400,23 @@ function NetworkCard(props) {
     );
     setPanelBusy("");
   }
+
+
+  const loadSighashTypes = useCallback(
+    async (submission, flow) => {
+      return req(
+        ROUTES.sighashTypes({
+          name: selectedSubstrateName,
+          activation: activeClip?.activation,
+          network,
+          submission,
+          flow,
+          delta: activeClip?.event?.delta,
+        })
+      );
+    },
+    [selectedSubstrateName, activeClip, network]
+  );
 
 async function loadSubmissionPsbt(submission) {
   if (!Number.isSafeInteger(submission) || submission < 0) {
@@ -2732,6 +2854,7 @@ async function loadSubmissionPsbt(submission) {
           psbtLoadingBySubmission={psbtLoadingBySubmission}
           psbtErrorBySubmission={psbtErrorBySubmission}
           onLoadSubmissionPsbt={loadSubmissionPsbt}
+          onLoadSighashTypes={loadSighashTypes}
           transactionBySubmission={transactionBySubmission}
           transactionLoadingBySubmission={transactionLoadingBySubmission}
           transactionErrorBySubmission={transactionErrorBySubmission}
