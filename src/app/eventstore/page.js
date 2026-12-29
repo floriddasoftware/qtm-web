@@ -30,6 +30,11 @@ const ROUTES = {
     "GET",
     `/wallets/${encodeURIComponent(name)}/events`,
   ],
+  
+  event: ({ name, activation }) => [
+    "GET",
+    `/wallets/${encodeURIComponent(name)}/activations/${encodeURIComponent(activation)}/event`,
+  ],
 
   networks: ({ name, activation }) => [
     "GET",
@@ -3074,6 +3079,7 @@ export default function Home() {
     []
   );
 
+
 const loadActivationContext = useCallback(
   async (substrateName, rawActivation) => {
     const activation = normalizeActivationId(rawActivation);
@@ -3093,16 +3099,18 @@ const loadActivationContext = useCallback(
     setError("");
     setLoadingActivation(true);
     setLoadingBudgets(false);
+
     setBudgets({});
     setBudgetMessages({});
     setMinerStatuses({});
     setMinerMessages({});
+
     setActivationBoard(null);
     setActivationBoardError("");
 
     try {
-      // Load the activation network context and persisted event history.
-      const [networkData, eventsData] = await Promise.all([
+      // Load this activation's networks and its persisted event.
+      const [networkData, eventData] = await Promise.all([
         req(
           ROUTES.networks({
             name: substrateName,
@@ -3112,8 +3120,9 @@ const loadActivationContext = useCallback(
           ctrl.signal
         ),
         req(
-          ROUTES.events({
+          ROUTES.event({
             name: substrateName,
+            activation,
           }),
           undefined,
           ctrl.signal
@@ -3133,64 +3142,56 @@ const loadActivationContext = useCallback(
         activation
       );
 
-      const persistedEvents = Array.isArray(eventsData)
-        ? eventsData
-        : eventsData?.events ||
-          eventsData?.activations ||
-          [];
+      // handle_get_event returns PersistedEventSummary directly.
+      const persistedEvent = eventData?.event ?? eventData;
 
-      // Resolve the persisted event belonging to this activation.
-      const persistedEvent = persistedEvents.find(
-        (item) =>
-          normalizeActivationId(item?.activation) === activation
+      const eventActivation = normalizeActivationId(
+        persistedEvent?.activation
       );
 
-      if (!persistedEvent) {
+      if (eventActivation !== activation) {
         throw new Error(
-          `No persisted event found for activation ${activation}.`
+          `Event activation mismatch: expected ${activation}.`
         );
       }
 
-      // The current API summary exposes coordinate directly as
-      // persistedEvent.coordinate. Normalize it to qtm.coordinate.
-      const coordinate =
-        persistedEvent?.qtm?.coordinate ??
-        persistedEvent?.event?.qtm?.coordinate ??
-        persistedEvent?.coordinate;
-
-      if (coordinate == null) {
+      if (
+        typeof persistedEvent?.coordinate !== "string" ||
+        typeof persistedEvent?.commitment !== "string"
+      ) {
         throw new Error(
-          `The persisted event for activation ${activation} has no QTM coordinate.`
+          `Persisted event ${activation} is missing its QTM coordinate or commitment.`
         );
       }
 
-      // Validate that the API supplied a complete 32-byte coordinate.
-      const coordinateHex = coordinateToHex32(coordinate);
+      // The API returns the persisted coordinate as a 32-byte hex string.
+      const coordinateHex = coordinateToHex32(
+        persistedEvent.coordinate
+      );
 
-      // Build the complete active event from the network metrics
-      // and the persisted event record.
+      // Preserve the complete persisted event summary.
       const activeEvent = {
         ...validated.event,
         ...persistedEvent,
+
         dimension:
           persistedEvent.dimension ??
           validated.event.dimension,
+
         retained_mass:
           persistedEvent.retained_mass ??
           validated.event.retained_mass,
+
         delta:
           persistedEvent.delta ??
           validated.event.delta,
+
         qtm: {
-          ...(persistedEvent.qtm || {}),
           coordinate: coordinateHex,
-          commitment:
-            persistedEvent?.qtm?.commitment ??
-            persistedEvent?.commitment,
+          commitment: persistedEvent.commitment,
         },
       };
 
-      // Keep the complete event available through ActiveClip.
       const nextActiveClip = {
         substrate: validated.substrate,
         activation: validated.activation,
@@ -3200,8 +3201,10 @@ const loadActivationContext = useCallback(
       setActiveClip(nextActiveClip);
       setActiveEvent(activeEvent);
       setActiveNetworks(validated.networks);
+
       setLoadingActivation(false);
 
+      // Load budgets independently of the activation response.
       void loadBudgetsIndependently(
         validated.substrate,
         validated.activation,
@@ -3209,6 +3212,7 @@ const loadActivationContext = useCallback(
         requestId
       );
 
+      // Preserve existing miner status initialization.
       void Promise.allSettled(
         validated.networks.map((network) =>
           refreshStatus(
@@ -3231,18 +3235,23 @@ const loadActivationContext = useCallback(
       setActiveClip(null);
       setActiveEvent(null);
       setActiveNetworks([]);
+
       setBudgets({});
       setMinerStatuses({});
+
       setActivationBoard(null);
       setActivationBoardError("");
+
       setError(
         e?.message || "Failed to load activation context."
       );
+
       setLoadingActivation(false);
     }
   },
   [loadBudgetsIndependently, refreshStatus]
 );
+
 
 const selectSubstrate = useCallback(
   async (name) => {
@@ -3250,10 +3259,13 @@ const selectSubstrate = useCallback(
     activationAbortRef.current?.abort();
     budgetAbortRef.current?.abort();
 
+    // Substrate selection remains independent.
     setSelectedSubstrateName(name);
+
     setError("");
     setEvents([]);
 
+    // Clear the previous activation context.
     setActiveClip(null);
     setActiveEvent(null);
     setActiveNetworks([]);
@@ -3277,21 +3289,44 @@ const selectSubstrate = useCallback(
     setLoadingEvents(true);
 
     try {
-      const data = await req(ROUTES.events({ name }));
+      // Load this substrate's persisted activation history.
+      const data = await req(
+        ROUTES.events({ name })
+      );
 
       const list = Array.isArray(data)
         ? data
         : data?.events || data?.activations || [];
 
       setEvents(list);
+
+      const normalizedIds = list
+        .map(activationId)
+        .filter((id) => id !== null);
+
+      if (!normalizedIds.length) {
+        return;
+      }
+
+      // Preserve the original latest-event choice-board behavior.
+      const latestId = normalizedIds.reduce(
+        (max, current) =>
+          current > max ? current : max,
+        normalizedIds[0]
+      );
+
+      await loadActivationContext(name, latestId);
     } catch (e) {
-      setError(e?.message || "Failed to load activations.");
+      setError(
+        e?.message || "Failed to load activations."
+      );
     } finally {
       setLoadingEvents(false);
     }
   },
-  []
+  [loadActivationContext]
 );
+
 
   const selectActivation = useCallback(
     async (id) => {
