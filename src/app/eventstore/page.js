@@ -2423,11 +2423,11 @@ function NetworkCard(props) {
           network,
           submission,
           flow,
-          delta: activeClip?.event?.delta,
+          delta: activeEvent?.delta,
         })
       );
     },
-    [selectedSubstrateName, activeClip, network]
+    [selectedSubstrateName, activeClip, activeEvent, network]
   );
 
 async function loadSubmissionPsbt(submission) {
@@ -3080,6 +3080,7 @@ export default function Home() {
   );
 
 
+
 const loadActivationContext = useCallback(
   async (substrateName, rawActivation) => {
     const activation = normalizeActivationId(rawActivation);
@@ -3096,6 +3097,10 @@ const loadActivationContext = useCallback(
     const ctrl = new AbortController();
     activationAbortRef.current = ctrl;
 
+    const isStale = () =>
+      ctrl.signal.aborted ||
+      requestId !== activationRequestSeqRef.current;
+
     setError("");
     setLoadingActivation(true);
     setLoadingBudgets(false);
@@ -3109,102 +3114,36 @@ const loadActivationContext = useCallback(
     setActivationBoardError("");
 
     try {
-      // Load this activation's networks and its persisted event.
-      const [networkData, eventData] = await Promise.all([
-        req(
-          ROUTES.networks({
-            name: substrateName,
-            activation,
-          }),
-          undefined,
-          ctrl.signal
-        ),
-        req(
-          ROUTES.event({
-            name: substrateName,
-            activation,
-          }),
-          undefined,
-          ctrl.signal
-        ),
-      ]);
+      // 1. Load the authoritative activation context.
+      const networkData = await req(
+        ROUTES.networks({
+          name: substrateName,
+          activation,
+        }),
+        undefined,
+        ctrl.signal
+      );
 
-      if (
-        ctrl.signal.aborted ||
-        requestId !== activationRequestSeqRef.current
-      ) {
-        return;
-      }
+      if (isStale()) return;
 
+      // 2. Validate network data and activation metrics.
       const validated = validateActivationNetworkResponse(
         networkData,
         substrateName,
         activation
       );
 
-      // handle_get_event returns PersistedEventSummary directly.
-      const persistedEvent = eventData?.event ?? eventData;
-
-      const eventActivation = normalizeActivationId(
-        persistedEvent?.activation
-      );
-
-      if (eventActivation !== activation) {
-        throw new Error(
-          `Event activation mismatch: expected ${activation}.`
-        );
-      }
-
-      if (
-        typeof persistedEvent?.coordinate !== "string" ||
-        typeof persistedEvent?.commitment !== "string"
-      ) {
-        throw new Error(
-          `Persisted event ${activation} is missing its QTM coordinate or commitment.`
-        );
-      }
-
-      // The API returns the persisted coordinate as a 32-byte hex string.
-      const coordinateHex = coordinateToHex32(
-        persistedEvent.coordinate
-      );
-
-      // Preserve the complete persisted event summary.
-      const activeEvent = {
-        ...validated.event,
-        ...persistedEvent,
-
-        dimension:
-          persistedEvent.dimension ??
-          validated.event.dimension,
-
-        retained_mass:
-          persistedEvent.retained_mass ??
-          validated.event.retained_mass,
-
-        delta:
-          persistedEvent.delta ??
-          validated.event.delta,
-
-        qtm: {
-          coordinate: coordinateHex,
-          commitment: persistedEvent.commitment,
-        },
-      };
-
-      const nextActiveClip = {
+      // 3. Commit activation immediately.
+      setActiveClip({
         substrate: validated.substrate,
         activation: validated.activation,
-        event: activeEvent,
-      };
+      });
 
-      setActiveClip(nextActiveClip);
-      setActiveEvent(activeEvent);
+      setActiveEvent(validated.event);
       setActiveNetworks(validated.networks);
-
       setLoadingActivation(false);
 
-      // Load budgets independently of the activation response.
+      // 4. Load budgets independently.
       void loadBudgetsIndependently(
         validated.substrate,
         validated.activation,
@@ -3212,7 +3151,7 @@ const loadActivationContext = useCallback(
         requestId
       );
 
-      // Preserve existing miner status initialization.
+      // 5. Load miner status independently.
       void Promise.allSettled(
         validated.networks.map((network) =>
           refreshStatus(
@@ -3220,17 +3159,93 @@ const loadActivationContext = useCallback(
             validated.activation,
             network,
             "receive",
-            activeEvent.delta
+            validated.event?.delta
           )
         )
       );
+
+      // 6. Load the persisted event separately.
+      // This must never block activation, budgets, or miner status.
+      void req(
+        ROUTES.event({
+          name: substrateName,
+          activation,
+        }),
+        undefined,
+        ctrl.signal
+      )
+        .then((eventData) => {
+          if (isStale()) return;
+
+          const persistedEvent =
+            eventData?.event ?? eventData;
+
+          const eventActivation = normalizeActivationId(
+            persistedEvent?.activation
+          );
+
+          if (eventActivation !== activation) {
+            throw new Error(
+              `Persisted event activation mismatch: expected ${activation}.`
+            );
+          }
+
+          const coordinate =
+            persistedEvent?.qtm?.coordinate ??
+            persistedEvent?.event?.qtm?.coordinate ??
+            persistedEvent?.coordinate;
+
+          if (coordinate == null) {
+            throw new Error(
+              `Persisted event ${activation} has no QTM coordinate.`
+            );
+          }
+
+          const coordinateHex =
+            coordinateToHex32(coordinate);
+
+          const activeEvent = {
+            ...validated.event,
+            ...persistedEvent,
+            qtm: {
+              ...(persistedEvent.qtm || {}),
+              coordinate: coordinateHex,
+              commitment:
+                persistedEvent?.qtm?.commitment ??
+                persistedEvent?.commitment,
+            },
+          };
+
+          if (isStale()) return;
+
+          setActiveEvent(activeEvent);
+
+          // Keep ActiveClip's original context shape.
+          // Do not make activation identity depend on event loading.
+        })
+        .catch((e) => {
+          if (isStale() || e?.name === "AbortError") {
+            return;
+          }
+
+          console.error(
+            "[EventStore] Optional persisted event load failed:",
+            e
+          );
+        });
     } catch (e) {
-      if (
-        ctrl.signal.aborted ||
-        requestId !== activationRequestSeqRef.current
-      ) {
+      if (isStale() || e?.name === "AbortError") {
         return;
       }
+
+      console.error(
+        "[EventStore] Activation context failed:",
+        {
+          substrate: substrateName,
+          activation,
+          error: e,
+        }
+      );
 
       setActiveClip(null);
       setActiveEvent(null);
@@ -3245,12 +3260,12 @@ const loadActivationContext = useCallback(
       setError(
         e?.message || "Failed to load activation context."
       );
-
       setLoadingActivation(false);
     }
   },
   [loadBudgetsIndependently, refreshStatus]
 );
+
 
 
 const selectSubstrate = useCallback(
