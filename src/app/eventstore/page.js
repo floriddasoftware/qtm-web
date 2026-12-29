@@ -1396,94 +1396,101 @@ function WirePacketsPanel({
   }
 
   async function openSigningForm(submission) {
-    setSigningFormError("");
-    setSigningLoadingSubmission(submission);
+  setSigningFormError("");
+  setSigningLoadingSubmission(submission);
 
-    try {
-          
-        const [psbtRecord, sighashResponse] = await Promise.all([
-        onLoadSubmissionPsbt(submission),
-        onLoadSighashTypes(submission, observationFlow),
-      ]);
+  try {
+    const [psbtRecord, sighashResponse] = await Promise.all([
+      onLoadSubmissionPsbt(submission),
+      onLoadSighashTypes(submission, observationFlow),
+    ]);
 
-      const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
+    const decodedUnsigned = psbtRecord?.unsignedTransaction?.decoded;
 
-      if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
-        throw new Error(
-          `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
-        );
-      }
-
-      if (!Array.isArray(sighashResponse?.inputs)) {
-        throw new Error(
-          `Sighash options are unavailable for submission #${submission}.`
-        );
-      }
-
-      setSighashTypesBySubmission((prev) => ({
-        ...prev,
-        [submission]: sighashResponse,
-      }));
-      }
-
-      const inputCount = decodedUnsigned.inputs.length;
-      if (inputCount <= 0) {
-        throw new Error(
-          `Submission #${submission} unsigned transaction has no inputs to sign.`
-        );
-      }
-
-      const existing = signingKeysBySubmission[submission];
-      if (existing?.length) {
-        const filtered = [];
-        const seen = new Set();
-        for (const row of existing) {
-          const idx = Number(row.input_index);
-          if (
-            Number.isSafeInteger(idx) &&
-            idx >= 0 &&
-            idx < inputCount &&
-            !seen.has(idx)
-          ) {
-            seen.add(idx);
-            filtered.push({
-              input_index: idx,
-              private_key: row.private_key || "",
-              sighash_type: row.sighash_type ?? "",
-            });
-          }
-        }
-        if (filtered.length > 0) {
-          setSigningKeysBySubmission((prev) => ({
-            ...prev,
-            [submission]: filtered,
-          }));
-          setSigningSubmission(submission);
-          return;
-        }
-      }
-
-      setSigningKeysBySubmission((prev) => ({
-        ...prev,
-        [submission]: [
-          {
-            input_index: 0,
-            private_key: "",
-            sighash_type: "",
-          },
-        ],
-      }));
-      setSigningSubmission(submission);
-    } catch (e) {
-      setSigningSubmission(null);
-      setSigningFormError(
-        e?.message ||
-          `Failed to load unsigned PSBT transaction for submission #${submission}.`
+    if (!decodedUnsigned || !Array.isArray(decodedUnsigned.inputs)) {
+      throw new Error(
+        `Unable to decode unsigned transaction from PSBT for submission #${submission}.`
       );
-    } finally {
-      setSigningLoadingSubmission(null);
     }
+
+    if (!Array.isArray(sighashResponse?.inputs)) {
+      throw new Error(
+        `Sighash options are unavailable for submission #${submission}.`
+      );
+    }
+
+    setSighashTypesBySubmission((prev) => ({
+      ...prev,
+      [submission]: sighashResponse,
+    }));
+
+    const inputCount = decodedUnsigned.inputs.length;
+
+    if (inputCount <= 0) {
+      throw new Error(
+        `Submission #${submission} unsigned transaction has no inputs to sign.`
+      );
+    }
+
+    const existing = signingKeysBySubmission[submission];
+
+    if (existing?.length) {
+      const filtered = [];
+      const seen = new Set();
+
+      for (const row of existing) {
+        const idx = Number(row.input_index);
+
+        if (
+          Number.isSafeInteger(idx) &&
+          idx >= 0 &&
+          idx < inputCount &&
+          !seen.has(idx)
+        ) {
+          seen.add(idx);
+
+          filtered.push({
+            input_index: idx,
+            private_key: row.private_key || "",
+            sighash_type: row.sighash_type ?? "",
+          });
+        }
+      }
+
+      if (filtered.length > 0) {
+        setSigningKeysBySubmission((prev) => ({
+          ...prev,
+          [submission]: filtered,
+        }));
+
+        setSigningSubmission(submission);
+        return;
+      }
+    }
+
+    setSigningKeysBySubmission((prev) => ({
+      ...prev,
+      [submission]: [
+        {
+          input_index: 0,
+          private_key: "",
+          sighash_type: "",
+        },
+      ],
+    }));
+
+    setSigningSubmission(submission);
+  } catch (e) {
+    setSigningSubmission(null);
+
+    setSigningFormError(
+      e?.message ||
+        `Failed to load unsigned PSBT transaction for submission #${submission}.`
+    );
+  } finally {
+    setSigningLoadingSubmission(null);
   }
+}
 
   function updateSigningKey(submission, index, field, value) {
     setSigningFormError("");
