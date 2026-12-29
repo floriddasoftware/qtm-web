@@ -3244,61 +3244,54 @@ const loadActivationContext = useCallback(
   [loadBudgetsIndependently, refreshStatus]
 );
 
-  const selectSubstrate = useCallback(
-    async (name) => {
-      activationRequestSeqRef.current += 1;
-      activationAbortRef.current?.abort();
-      budgetAbortRef.current?.abort();
+const selectSubstrate = useCallback(
+  async (name) => {
+    activationRequestSeqRef.current += 1;
+    activationAbortRef.current?.abort();
+    budgetAbortRef.current?.abort();
 
-      setSelectedSubstrateName(name);
-      setError("");
-      setEvents([]);
-      setActiveClip(null);
-      setActiveEvent(null);
-      setActiveNetworks([]);
-      setBudgets({});
-      setBudgetMessages({});
-      setMinerStatuses({});
-      setMinerMessages({});
-      setActivationBoard(null);
-      setActivationBoardError("");
-      setLoadingActivation(false);
-      setLoadingBudgets(false);
+    setSelectedSubstrateName(name);
+    setError("");
+    setEvents([]);
 
-      if (!name) {
-        setLoadingEvents(false);
-        return;
-      }
+    setActiveClip(null);
+    setActiveEvent(null);
+    setActiveNetworks([]);
 
-      setLoadingEvents(true);
-      try {
-        const data = await req(ROUTES.events({ name }));
-        const list = Array.isArray(data)
-          ? data
-          : data?.events || data?.activations || [];
-        setEvents(list);
+    setBudgets({});
+    setBudgetMessages({});
+    setMinerStatuses({});
+    setMinerMessages({});
 
-        const normalizedIds = list
-          .map(activationId)
-          .filter((id) => id !== null);
+    setActivationBoard(null);
+    setActivationBoardError("");
 
-        if (!normalizedIds.length) {
-          return;
-        }
+    setLoadingActivation(false);
+    setLoadingBudgets(false);
 
-        const latestId = normalizedIds.reduce(
-          (max, current) => (current > max ? current : max),
-          normalizedIds[0]
-        );
-        await loadActivationContext(name, latestId);
-      } catch (e) {
-        setError(e?.message || "Failed to load activations.");
-      } finally {
-        setLoadingEvents(false);
-      }
-    },
-    [loadActivationContext]
-  );
+    if (!name) {
+      setLoadingEvents(false);
+      return;
+    }
+
+    setLoadingEvents(true);
+
+    try {
+      const data = await req(ROUTES.events({ name }));
+
+      const list = Array.isArray(data)
+        ? data
+        : data?.events || data?.activations || [];
+
+      setEvents(list);
+    } catch (e) {
+      setError(e?.message || "Failed to load activations.");
+    } finally {
+      setLoadingEvents(false);
+    }
+  },
+  []
+);
 
   const selectActivation = useCallback(
     async (id) => {
