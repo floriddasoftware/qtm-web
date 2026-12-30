@@ -1394,26 +1394,9 @@ function WirePacketsPanel({
   }
 
     async function openSigningForm(submission) {
-    setSigningFormError("");
-
-    if (observationFlow !== "receive" && observationFlow !== "change") {
-      setSigningFormError("Select an observation flow before signing.");
-      return;
-    }
-
-    if (
-      observationFlow === "change" &&
-      (activeEvent?.delta == null || activeEvent.delta === "")
-    ) {
-      setSigningFormError(
-        "The event transition delta is required for change flow."
-      );
-      return;
-    }
-
-    setSigningLoadingSubmission(submission);
-
-    try {
+      setSigningFormError("");
+      setSigningLoadingSubmission(submission);
+      try {
     // Load the PSBT for the selected submission first.
     const psbtRecord = await onLoadSubmissionPsbt(submission);
 
