@@ -1393,11 +1393,27 @@ function WirePacketsPanel({
     return null;
   }
 
-  async function openSigningForm(submission) {
-  setSigningFormError("");
-  setSigningLoadingSubmission(submission);
+    async function openSigningForm(submission) {
+    setSigningFormError("");
 
-  try {
+    if (observationFlow !== "receive" && observationFlow !== "change") {
+      setSigningFormError("Select an observation flow before signing.");
+      return;
+    }
+
+    if (
+      observationFlow === "change" &&
+      (activeEvent?.delta == null || activeEvent.delta === "")
+    ) {
+      setSigningFormError(
+        "The event transition delta is required for change flow."
+      );
+      return;
+    }
+
+    setSigningLoadingSubmission(submission);
+
+    try {
     // Load the PSBT for the selected submission first.
     const psbtRecord = await onLoadSubmissionPsbt(submission);
 
@@ -1574,23 +1590,33 @@ function WirePacketsPanel({
     }));
   }
 
-  async function submitSigningRequest(submission) {
+    async function submitSigningRequest(submission) {
     const inputCount = getAuthoritativeInputCount(submission);
+
     if (inputCount == null || inputCount <= 0) {
       throw new Error(
         "Decoded unsigned transaction input count is unavailable for validation."
       );
     }
 
-    const rows = signingKeysBySubmission[submission] || [];
-
-    if (!rows.length) {
-      throw new Error("At least one input signing key is required.");
+    if (observationFlow !== "receive" && observationFlow !== "change") {
+      throw new Error("Select an observation flow before signing.");
     }
 
-    if (rows.length > inputCount) {
+    if (
+      observationFlow === "change" &&
+      (activeEvent?.delta == null || activeEvent.delta === "")
+    ) {
       throw new Error(
-        `Cannot supply more signing keys (${rows.length}) than transaction inputs (${inputCount}).`
+        "The event transition delta is required for change flow."
+      );
+    }
+
+    const rows = signingKeysBySubmission[submission] || [];
+
+    if (rows.length !== inputCount) {
+      throw new Error(
+        `A private key is required for every transaction input. Expected ${inputCount} keys, received ${rows.length}.`
       );
     }
 
@@ -1615,6 +1641,15 @@ function WirePacketsPanel({
 
       indexes.add(inputIndex);
 
+      if (
+        typeof row.private_key !== "string" ||
+        !row.private_key.trim()
+      ) {
+        throw new Error(
+          `A private key is required for input ${inputIndex}.`
+        );
+      }
+
       const key = {
         input_index: inputIndex,
         private_key: privateKeyHexToBytes(row.private_key),
@@ -1637,6 +1672,12 @@ function WirePacketsPanel({
 
       return key;
     });
+
+    for (let index = 0; index < inputCount; index += 1) {
+      if (!indexes.has(index)) {
+        throw new Error(`Missing signing key for input ${index}.`);
+      }
+    }
 
     const success = await onSignSubmission(
       submission,
@@ -2330,7 +2371,7 @@ function NetworkCard(props) {
   const [psbtLoadingBySubmission, setPsbtLoadingBySubmission] = useState({});
   const [psbtErrorBySubmission, setPsbtErrorBySubmission] = useState({});
 
-  const [observationFlow, setObservationFlow] = useState("receive");
+   const [observationFlow, setObservationFlow] = useState("");
 
   const [transactionBySubmission, setTransactionBySubmission] = useState({});
   const [transactionLoadingBySubmission, setTransactionLoadingBySubmission] =
@@ -2690,12 +2731,16 @@ function NetworkCard(props) {
 
         <label className="mt-1.5 block min-w-0 text-[11px] font-medium text-zinc-500">
           Observation flow
-          <select
+                    <select
             value={observationFlow}
+            required
             disabled={minerBusy || running}
             onChange={(e) => setObservationFlow(e.target.value)}
             className="mt-1 min-h-[36px] w-full min-w-0 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none transition-colors focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-600"
           >
+            <option value="" disabled>
+              Select observation flow
+            </option>
             <option value="receive">Receive</option>
             <option value="change">Change</option>
           </select>
@@ -3509,7 +3554,20 @@ export default function Home() {
         );
       }
 
-      if (kind === "signing") {
+            if (kind === "signing") {
+        if (flow !== "receive" && flow !== "change") {
+          throw new Error("Invalid selected observation flow.");
+        }
+
+        if (
+          flow === "change" &&
+          (activeEvent?.delta == null || activeEvent.delta === "")
+        ) {
+          throw new Error(
+            "The event transition delta is required for change flow."
+          );
+        }
+
         return req(
           ROUTES.signing({
             ...args,
